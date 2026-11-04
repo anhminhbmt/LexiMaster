@@ -12,10 +12,16 @@ import { CURRICULUM_UNITS, createInitialVocabList } from '../data/starterVocab.t
 import { getPhonetic } from './phonetics.ts';
 import { formatTextForSpeech } from './sound.ts';
 
-test('formatTextForSpeech cleans abbreviations and slashes for natural speech synthesis', () => {
+test('formatTextForSpeech cleans abbreviations, slashes, parentheses, and region tags for natural speech synthesis', () => {
   assert.equal(formatTextForSpeech('Put sth down'), 'Put something down');
   assert.equal(formatTextForSpeech('Cow / Beef'), 'Cow, Beef');
   assert.equal(formatTextForSpeech('I come from...'), 'I come from');
+  assert.equal(formatTextForSpeech('Trainer(s)'), 'Trainers');
+  assert.equal(formatTextForSpeech('Underground (UK) / Subway (US)'), 'Underground, Subway');
+  assert.equal(formatTextForSpeech('Single (ticket)'), 'Single ticket');
+  assert.equal(formatTextForSpeech('Short (hair)'), 'Short hair');
+  assert.equal(formatTextForSpeech('PE (Physical Education)'), 'PE, Physical Education');
+  assert.equal(formatTextForSpeech('King-size bed'), 'King-size bed');
 });
 
 test('parseVocabText parses standard hyphen separated lines and UNIT topic headers', () => {

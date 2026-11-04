@@ -35,6 +35,7 @@ interface QuizPlayerProps {
   items: VocabItem[];
   selectedTypes?: QuizQuestionType[];
   questionCount: number;
+  initialQuestions?: UnifiedQuizQuestion[];
   onFinishQuiz: (stats: QuizSessionStats) => void;
   onExit: () => void;
   soundEnabled: boolean;
@@ -45,12 +46,16 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
   items,
   selectedTypes,
   questionCount,
+  initialQuestions,
   onFinishQuiz,
   onExit,
   soundEnabled,
 }) => {
   // Generate question queue
   const [questions] = useState<UnifiedQuizQuestion[]>(() => {
+    if (initialQuestions && initialQuestions.length > 0) {
+      return initialQuestions;
+    }
     const types: QuizQuestionType[] = mode === 'mixed'
       ? (selectedTypes && selectedTypes.length > 0 ? selectedTypes : ['vn-to-en', 'en-to-vn', 'multiple-choice', 'matching'])
       : [mode as QuizQuestionType];
@@ -89,7 +94,9 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
 
   const currentQ = questions[currentIndex];
   const currentItem = currentQ?.item;
-  const lastAutoSpokenIndexRef = useRef<number>(-1);
+  const lastAutoSpokenIndexRef = useRef<number>(
+    initialQuestions && initialQuestions[0]?.type === 'en-to-vn' ? 0 : -1
+  );
 
   // Set up question state whenever currentIndex changes
   useEffect(() => {
@@ -103,10 +110,10 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
     setSelectedOption(null);
 
     if (currentQ.type === 'vn-to-en' || currentQ.type === 'en-to-vn') {
-      // Avoid auto-focusing input immediately on mobile if it steals touch events, or focus gently
-      setTimeout(() => {
+      // Only auto-focus on desktop viewports so mobile virtual keyboard resize never interrupts speech synthesis
+      if (typeof window !== 'undefined' && window.innerWidth >= 768) {
         inputRef.current?.focus();
-      }, 100);
+      }
     }
 
     if (
@@ -155,16 +162,15 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
 
     if (match.isExact || (match.isClose && !isVnToEn)) {
       setIsAnswerCorrect(true);
-      if (soundEnabled) playSuccessTone();
+      if (soundEnabled) {
+        playSuccessTone();
+        speakWord(currentItem.word);
+      }
       const newStreak = streak + 1;
       setStreak(newStreak);
       if (newStreak > bestStreak) setBestStreak(newStreak);
       const points = 100 + newStreak * 10;
       setScore(prev => prev + points);
-
-      if (soundEnabled) {
-        speakWord(currentItem.word);
-      }
 
       setResults(prev => [
         ...prev,
@@ -284,18 +290,20 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
     if (soundEnabled) playMatchClick();
     setSelectedWordId(wordId);
 
+    const clickedWord = matchingWords.find(w => w.id === wordId);
     if (selectedMeaningId) {
-      checkMatchingPair(wordId, selectedMeaningId);
-    } else if (soundEnabled) {
-      const clickedWord = matchingWords.find(w => w.id === wordId);
-      if (clickedWord) {
+      if (wordId !== selectedMeaningId && soundEnabled && clickedWord) {
         speakWord(clickedWord.text);
       }
+      checkMatchingPair(wordId, selectedMeaningId);
+    } else if (soundEnabled && clickedWord) {
+      speakWord(clickedWord.text);
     }
   };
 
   const handleMeaningClick = (meaningId: string) => {
     if (matchedIds.has(meaningId) || wrongMatchPair || hasSubmitted) return;
+    unlockMobileAudio();
     if (soundEnabled) playMatchClick();
     setSelectedMeaningId(meaningId);
 
@@ -545,12 +553,6 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
               <button
                 type="submit"
                 disabled={!typedAnswer.trim()}
-                onPointerDown={e => {
-                  if (typedAnswer.trim() && !hasSubmitted) {
-                    e.preventDefault();
-                    handleTypingSubmit();
-                  }
-                }}
                 className={`w-full py-3 rounded-xl font-bold text-sm shadow-md transition-all ${
                   typedAnswer.trim()
                     ? 'bg-indigo-600 hover:bg-indigo-700 text-white hover:scale-[1.01]'
@@ -680,12 +682,6 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
               <button
                 type="submit"
                 disabled={!typedAnswer.trim()}
-                onPointerDown={e => {
-                  if (typedAnswer.trim() && !hasSubmitted) {
-                    e.preventDefault();
-                    handleTypingSubmit();
-                  }
-                }}
                 className={`w-full py-3 rounded-xl font-bold text-sm shadow-md transition-all ${
                   typedAnswer.trim()
                     ? 'bg-indigo-600 hover:bg-indigo-700 text-white hover:scale-[1.01]'
@@ -801,11 +797,11 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
               return (
                 <div
                   key={idx}
-                  className={`p-3.5 rounded-2xl border flex items-center gap-2.5 transition-all ${btnStyle}`}
+                  onClick={() => !hasSubmitted && handleSelectOption(opt)}
+                  className={`p-3.5 rounded-2xl border flex items-center gap-2.5 transition-all ${!hasSubmitted ? 'cursor-pointer' : ''} ${btnStyle}`}
                 >
                   <button
                     type="button"
-                    onClick={() => handleSelectOption(opt)}
                     disabled={hasSubmitted}
                     className="flex-1 text-left flex items-center gap-2.5 min-w-0 focus:outline-none"
                   >

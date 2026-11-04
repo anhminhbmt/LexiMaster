@@ -13,6 +13,7 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
   <title>LexiMaster - Học & Ôn Tập Từ Vựng Tiếng Anh Theo Chủ Đề</title>
   <meta name="description" content="Ứng dụng học từ vựng tiếng Anh theo 42 chủ đề có phát âm chuẩn và bài kiểm tra kết hợp cả 4 dạng câu hỏi.">
   <!-- Tailwind CSS CDN -->
@@ -315,22 +316,32 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
 
     function cleanWordForSpeech(raw) {
       return String(raw || '')
+        .replace(/\\(s\\)/gi, 's')
+        .replace(/\\(\\s*(?:UK|US|BrE|AmE)\\s*\\)/gi, '')
+        .replace(/\\b(PE|IT)\\s*\\(([^)]+)\\)/g, '$1, $2')
+        .replace(/[()]/g, ' ')
         .replace(/\\bsb\\b/gi, 'somebody')
         .replace(/\\bsth\\b/gi, 'something')
-        .replace(/\\(.*?\\)/g, ' ')
         .replace(/\\s*\\/\\s*/g, ', ')
+        .replace(/\\.\\.\\./g, '')
+        .replace(/\\s+,/g, ',')
         .replace(/\\s+/g, ' ')
         .trim();
     }
 
     const activeUtterances = new Set();
     let sharedAudioEl = null;
+    let speechReqId = 0;
+    let speechWatchdog = null;
 
     function getSharedAudio() {
       if (!sharedAudioEl && typeof Audio !== 'undefined') {
         sharedAudioEl = new Audio();
         sharedAudioEl.preload = 'auto';
         sharedAudioEl.setAttribute('playsinline', 'true');
+        sharedAudioEl.setAttribute('webkit-playsinline', 'true');
+        sharedAudioEl.setAttribute('referrerpolicy', 'no-referrer');
+        try { sharedAudioEl.referrerPolicy = 'no-referrer'; } catch (e) {}
       }
       return sharedAudioEl;
     }
@@ -340,7 +351,7 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
         const audio = getSharedAudio();
         if (!audio || !cleanText) return;
         audio.pause();
-        audio.src = 'https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=en&q=' + encodeURIComponent(cleanText);
+        audio.src = 'https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=en&dt=t&q=' + encodeURIComponent(cleanText);
         audio.volume = 1.0;
         const p = audio.play();
         if (p && p.catch) p.catch(function(){});
@@ -350,6 +361,14 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
     function speakWord(text) {
       const clean = cleanWordForSpeech(text);
       if (!clean) return;
+      const myReqId = ++speechReqId;
+      if (speechWatchdog) {
+        clearTimeout(speechWatchdog);
+        speechWatchdog = null;
+      }
+      if (sharedAudioEl && !sharedAudioEl.paused) {
+        try { sharedAudioEl.pause(); } catch (e) {}
+      }
       if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
         playFallbackTts(clean);
         return;
@@ -357,42 +376,41 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
       try {
         const synth = window.speechSynthesis;
         if (synth.paused) synth.resume();
-        const wasSpeaking = synth.speaking || synth.pending;
-        if (wasSpeaking) synth.cancel();
+        if (synth.speaking || synth.pending) synth.cancel();
 
-        const runSpeak = function() {
-          try {
-            const u = new SpeechSynthesisUtterance(clean);
-            activeUtterances.add(u);
-            u.lang = 'en-US';
-            u.rate = 0.92;
-            u.volume = 1.0;
-            let started = false;
-            u.onstart = function() { started = true; };
-            u.onend = function() { activeUtterances.delete(u); };
-            u.onerror = function(ev) {
-              activeUtterances.delete(u);
-              if (ev && ev.error !== 'canceled' && ev.error !== 'interrupted') {
-                playFallbackTts(clean);
-              }
-            };
-            synth.speak(u);
-            setTimeout(function() {
-              if (!started && !synth.speaking) {
-                activeUtterances.delete(u);
-                playFallbackTts(clean);
-              }
-            }, 450);
-          } catch (err) {
-            playFallbackTts(clean);
-          }
+        const u = new SpeechSynthesisUtterance(clean);
+        activeUtterances.add(u);
+        u.lang = 'en-US';
+        u.rate = 0.92;
+        u.volume = 1.0;
+        let started = false;
+        let fallbackDone = false;
+        const runFallback = function() {
+          if (fallbackDone || started || myReqId !== speechReqId) return;
+          fallbackDone = true;
+          activeUtterances.delete(u);
+          if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
+          playFallbackTts(clean);
         };
-
-        if (wasSpeaking) {
-          setTimeout(runSpeak, 40);
-        } else {
-          runSpeak();
-        }
+        u.onstart = function() {
+          started = true;
+          if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
+        };
+        u.onend = function() {
+          activeUtterances.delete(u);
+          if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
+        };
+        u.onerror = function() {
+          activeUtterances.delete(u);
+          runFallback();
+        };
+        synth.speak(u);
+        speechWatchdog = setTimeout(function() {
+          if (!started && myReqId === speechReqId) {
+            try { synth.cancel(); } catch (e) {}
+            runFallback();
+          }
+        }, 350);
       } catch (e) {
         playFallbackTts(clean);
       }
@@ -964,6 +982,8 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
         return;
       }
       if (matchState.selWord === matchState.selMeaning) {
+        const matchedObj = matchState.words.find(w => w.id === matchState.selWord);
+        if (matchedObj && soundEnabled) speakWord(matchedObj.word);
         matchState.matched.add(matchState.selWord);
         matchState.selWord = null;
         matchState.selMeaning = null;

@@ -19,9 +19,10 @@ import {
   Eye,
   EyeOff
 } from 'lucide-react';
-import { VocabItem, QuizMode, QuizQuestionType, QuizSessionStats } from '../types.ts';
+import { VocabItem, QuizMode, QuizQuestionType, QuizSessionStats, UnifiedQuizQuestion } from '../types.ts';
 import { QuizPlayer } from './QuizPlayer.tsx';
 import { ALL_TOPIC_NAMES } from '../data/starterVocab.ts';
+import { generateUnifiedQuizQueue } from '../utils/parser.ts';
 import { speakWord, unlockMobileAudio } from '../utils/sound.ts';
 import { getPhonetic } from '../utils/phonetics.ts';
 
@@ -96,6 +97,7 @@ export const PracticeSection: React.FC<PracticeSectionProps> = ({
 
   const [useMissedOnly, setUseMissedOnly] = useState(Boolean(initialFilterItems && initialFilterItems.length > 0));
   const [isPlaying, setIsPlaying] = useState(false);
+  const [activeQuestions, setActiveQuestions] = useState<UnifiedQuizQuestion[] | undefined>(undefined);
 
   // Active vocabulary pool filtered by missed items OR selected topics
   const activePool = useMemo(() => {
@@ -174,7 +176,22 @@ export const PracticeSection: React.FC<PracticeSectionProps> = ({
   const handleStart = () => {
     if (activePool.length === 0) return;
     unlockMobileAudio();
+
+    const finalCount = isAllSelected ? activePool.length : questionCount;
+    const types: QuizQuestionType[] =
+      selectedMode === 'mixed'
+        ? selectedTypes.length > 0
+          ? selectedTypes
+          : ['vn-to-en', 'en-to-vn', 'multiple-choice', 'matching']
+        : [selectedMode as QuizQuestionType];
+    const generated = generateUnifiedQuizQueue(activePool, types, finalCount);
+    setActiveQuestions(generated);
     setIsPlaying(true);
+
+    // If Question 1 (index 0) is EN -> VN, speak it synchronously inside the user tap handler!
+    if (soundEnabled && generated.length > 0 && generated[0].type === 'en-to-vn' && generated[0].item) {
+      speakWord(generated[0].item.word);
+    }
   };
 
   const handlePlayerFinish = (stats: QuizSessionStats) => {
@@ -192,6 +209,7 @@ export const PracticeSection: React.FC<PracticeSectionProps> = ({
         items={activePool}
         selectedTypes={selectedMode === 'mixed' ? selectedTypes : undefined}
         questionCount={finalCount}
+        initialQuestions={activeQuestions}
         onFinishQuiz={handlePlayerFinish}
         onExit={() => setIsPlaying(false)}
         soundEnabled={soundEnabled}

@@ -4,6 +4,7 @@ let audioCtx: AudioContext | null = null;
 let stopTopicPlaybackFlag = false;
 let mobileAudioUnlocked = false;
 let sharedAudioElement: HTMLAudioElement | null = null;
+let speechRequestId = 0;
 
 // Keep strong references to active utterances so mobile Safari/Chrome GC never collects them mid-speech
 const activeUtterances = new Set<SpeechSynthesisUtterance>();
@@ -40,16 +41,23 @@ function getSharedAudioElement(): HTMLAudioElement | null {
     sharedAudioElement.preload = 'auto';
     sharedAudioElement.setAttribute('playsinline', 'true');
     sharedAudioElement.setAttribute('webkit-playsinline', 'true');
+    sharedAudioElement.setAttribute('referrerpolicy', 'no-referrer');
+    try {
+      (sharedAudioElement as HTMLAudioElement & { referrerPolicy?: string }).referrerPolicy = 'no-referrer';
+    } catch {
+      // Ignore
+    }
   }
   return sharedAudioElement;
 }
 
 /**
  * Unlocks WebAudio, HTML5 Audio, and Web Speech API on mobile browsers (iOS Safari / Android Chrome).
- * Must be called inside a direct user interaction handler (touchstart / click / pointerdown).
+ * Runs strictly once so it never collides with active speech or audio playback.
  */
 export function unlockMobileAudio() {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || mobileAudioUnlocked) return;
+  mobileAudioUnlocked = true;
 
   try {
     const ctx = getAudioContext();
@@ -57,40 +65,42 @@ export function unlockMobileAudio() {
       if (ctx.state === 'suspended') {
         ctx.resume().catch(() => {});
       }
-      if (!mobileAudioUnlocked) {
-        const buffer = ctx.createBuffer(1, 1, 22050);
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.connect(ctx.destination);
-        source.start(0);
-      }
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
     }
   } catch {
     // Ignore
   }
 
-  try {
-    const audioEl = getSharedAudioElement();
-    if (audioEl && !mobileAudioUnlocked) {
-      // Tiny silent WAV data URI to unlock HTMLAudioElement playback on iOS/Android
-      audioEl.src =
-        'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-      audioEl.volume = 0.01;
-      const playPromise = audioEl.play();
-      if (playPromise !== undefined) {
-        playPromise
-          .then(() => {
-            audioEl.pause();
-            audioEl.currentTime = 0;
-            audioEl.volume = 1.0;
-          })
-          .catch(() => {
-            audioEl.volume = 1.0;
-          });
+  // Only prime sharedAudioElement if no speech request has started yet
+  if (speechRequestId === 0) {
+    try {
+      const audioEl = getSharedAudioElement();
+      if (audioEl) {
+        audioEl.src =
+          'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+        audioEl.volume = 0.01;
+        const playPromise = audioEl.play();
+        if (playPromise !== undefined) {
+          playPromise
+            .then(() => {
+              if (speechRequestId === 0) {
+                audioEl.pause();
+                audioEl.currentTime = 0;
+              }
+              audioEl.volume = 1.0;
+            })
+            .catch(() => {
+              audioEl.volume = 1.0;
+            });
+        }
       }
+    } catch {
+      // Ignore
     }
-  } catch {
-    // Ignore
   }
 
   try {
@@ -99,19 +109,10 @@ export function unlockMobileAudio() {
       if (window.speechSynthesis.paused) {
         window.speechSynthesis.resume();
       }
-      if (!mobileAudioUnlocked && !window.speechSynthesis.speaking) {
-        const silentUtterance = new SpeechSynthesisUtterance(' ');
-        silentUtterance.volume = 0;
-        silentUtterance.rate = 2;
-        silentUtterance.lang = 'en-US';
-        window.speechSynthesis.speak(silentUtterance);
-      }
     }
   } catch {
     // Ignore
   }
-
-  mobileAudioUnlocked = true;
 }
 
 // Auto-register global interaction listeners so the very first tap on mobile unlocks audio
@@ -253,14 +254,23 @@ export function playCelebrationFanfare() {
  * Formats an English vocabulary entry for natural speech synthesis.
  * e.g. "Put sth down" -> "Put something down"
  * e.g. "Football / Soccer" -> "Football, Soccer"
+ * e.g. "Trainer(s)" -> "Trainers"
+ * e.g. "Underground (UK) / Subway (US)" -> "Underground, Subway"
+ * e.g. "Single (ticket)" -> "Single ticket"
  */
 export function formatTextForSpeech(rawText: string): string {
   if (!rawText) return '';
   return rawText
+    .replace(/\(s\)/gi, 's')
+    .replace(/\(\s*(?:UK|US|BrE|AmE)\s*\)/gi, '')
+    .replace(/\b(PE|IT)\s*\(([^)]+)\)/g, '$1, $2')
+    .replace(/[()]/g, ' ')
     .replace(/\bsth\b/gi, 'something')
     .replace(/\bsb\b/gi, 'somebody')
     .replace(/\s*\/\s*/g, ', ')
     .replace(/\.\.\./g, '')
+    .replace(/\s+,/g, ',')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -282,7 +292,7 @@ function getPreferredEnglishVoice(): SpeechSynthesisVoice | null {
 
 /**
  * Fallback HTML5 Audio TTS player for mobile WebViews (Zalo, Messenger, iOS/Android browsers)
- * when native window.speechSynthesis is unavailable or fails to start.
+ * when native window.speechSynthesis is unavailable, cancelled by race conditions, or fails to start.
  */
 function playFallbackAudioTts(cleanText: string, lang = 'en', onEnd?: () => void): boolean {
   try {
@@ -294,7 +304,7 @@ function playFallbackAudioTts(cleanText: string, lang = 'en', onEnd?: () => void
 
     const tl = lang.toLowerCase().startsWith('vi') ? 'vi' : 'en';
     const encoded = encodeURIComponent(cleanText);
-    const url = `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=${tl}&q=${encoded}`;
+    const url = `https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=${tl}&dt=t&q=${encoded}`;
 
     audioEl.pause();
     audioEl.src = url;
@@ -323,6 +333,7 @@ function playFallbackAudioTts(cleanText: string, lang = 'en', onEnd?: () => void
 
 export function stopSpeaking() {
   stopTopicPlaybackFlag = true;
+  speechRequestId++;
   if (speechWatchdogTimer) {
     clearTimeout(speechWatchdogTimer);
     speechWatchdogTimer = null;
@@ -338,7 +349,7 @@ export function stopSpeaking() {
     }
   }
   try {
-    if (sharedAudioElement) {
+    if (sharedAudioElement && !sharedAudioElement.paused) {
       sharedAudioElement.pause();
     }
   } catch {
@@ -350,14 +361,34 @@ export function speakWord(text: string, lang = 'en-US', rate = 0.92) {
   if (typeof window === 'undefined') return;
   stopTopicPlaybackFlag = true;
   mobileAudioUnlocked = true;
+  const myRequestId = ++speechRequestId;
 
   if (speechWatchdogTimer) {
     clearTimeout(speechWatchdogTimer);
     speechWatchdogTimer = null;
   }
 
+  // Stop any ongoing HTML5 fallback audio from a previous word
+  if (sharedAudioElement && !sharedAudioElement.paused) {
+    try {
+      sharedAudioElement.pause();
+    } catch {
+      // Ignore
+    }
+  }
+
   const cleanText = formatTextForSpeech(text);
   if (!cleanText) return;
+
+  // Record spoken word for diagnostics/testing
+  try {
+    const win = window as unknown as { __spokenWords?: string[] };
+    if (Array.isArray(win.__spokenWords)) {
+      win.__spokenWords.push(cleanText);
+    }
+  } catch {
+    // Ignore
+  }
 
   // If browser has no Web Speech API (e.g. certain mobile in-app browsers), use HTML5 Audio fallback
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
@@ -373,85 +404,83 @@ export function speakWord(text: string, lang = 'en-US', rate = 0.92) {
       synth.resume();
     }
 
-    // Only call cancel() if currently speaking/pending to avoid the Android/iOS cancel+speak race condition
-    const wasSpeaking = synth.speaking || synth.pending;
-    if (wasSpeaking) {
+    // Cancel any previous ongoing utterance synchronously
+    if (synth.speaking || synth.pending) {
       synth.cancel();
     }
 
-    const startUtterance = () => {
-      try {
-        if (synth.paused) {
-          synth.resume();
-        }
+    // CRITICAL FOR MOBILE: Always create and speak the utterance synchronously inside the caller's
+    // user gesture (NEVER wrap in setTimeout), otherwise iOS Safari / Android Chrome drops the utterance!
+    const utterance = new SpeechSynthesisUtterance(cleanText);
+    activeUtterances.add(utterance);
 
-        const utterance = new SpeechSynthesisUtterance(cleanText);
-        activeUtterances.add(utterance);
+    const preferredVoice = getPreferredEnglishVoice();
+    // On Android, setting non-local voice objects sometimes silences TTS; prefer localService or lang
+    if (preferredVoice && lang.startsWith('en') && (!isMobileDevice() || preferredVoice.localService)) {
+      utterance.voice = preferredVoice;
+    }
 
-        const preferredVoice = getPreferredEnglishVoice();
-        // On Android, setting non-local voice objects sometimes silences TTS; prefer localService or lang
-        if (preferredVoice && lang.startsWith('en') && (!isMobileDevice() || preferredVoice.localService)) {
-          utterance.voice = preferredVoice;
-        }
+    utterance.lang = lang;
+    utterance.rate = rate;
+    utterance.pitch = 1.0;
+    utterance.volume = 1.0;
 
-        utterance.lang = lang;
-        utterance.rate = rate;
-        utterance.pitch = 1.0;
-        utterance.volume = 1.0;
+    let hasStarted = false;
+    let fallbackTriggered = false;
 
-        let hasStarted = false;
+    const triggerFallbackIfStillCurrent = () => {
+      if (fallbackTriggered || hasStarted || myRequestId !== speechRequestId) return;
+      fallbackTriggered = true;
+      activeUtterances.delete(utterance);
+      if (speechWatchdogTimer) {
+        clearTimeout(speechWatchdogTimer);
+        speechWatchdogTimer = null;
+      }
+      playFallbackAudioTts(cleanText, lang);
+    };
 
-        utterance.onstart = () => {
-          hasStarted = true;
-          if (speechWatchdogTimer) {
-            clearTimeout(speechWatchdogTimer);
-            speechWatchdogTimer = null;
-          }
-        };
-
-        utterance.onend = () => {
-          activeUtterances.delete(utterance);
-          if (speechWatchdogTimer) {
-            clearTimeout(speechWatchdogTimer);
-            speechWatchdogTimer = null;
-          }
-        };
-
-        utterance.onerror = (event) => {
-          activeUtterances.delete(utterance);
-          if (speechWatchdogTimer) {
-            clearTimeout(speechWatchdogTimer);
-            speechWatchdogTimer = null;
-          }
-          const errType = (event as SpeechSynthesisErrorEvent)?.error;
-          if (errType !== 'canceled' && errType !== 'interrupted') {
-            playFallbackAudioTts(cleanText, lang);
-          }
-        };
-
-        synth.speak(utterance);
-
-        // Mobile watchdog: if speechSynthesis silently fails to start within 450ms on mobile,
-        // automatically play the fallback HTML5 Audio stream so mobile users always hear the word.
-        if (isMobileDevice()) {
-          speechWatchdogTimer = setTimeout(() => {
-            if (!hasStarted && !synth.speaking) {
-              activeUtterances.delete(utterance);
-              playFallbackAudioTts(cleanText, lang);
-            }
-          }, 450);
-        }
-      } catch {
-        playFallbackAudioTts(cleanText, lang);
+    utterance.onstart = () => {
+      hasStarted = true;
+      if (speechWatchdogTimer) {
+        clearTimeout(speechWatchdogTimer);
+        speechWatchdogTimer = null;
       }
     };
 
-    // On mobile, if synth.cancel() was just called, wait 40ms so cancel() doesn't wipe out the new utterance
-    if (wasSpeaking && isMobileDevice()) {
-      setTimeout(startUtterance, 40);
-    } else {
-      startUtterance();
-    }
+    utterance.onend = () => {
+      activeUtterances.delete(utterance);
+      if (speechWatchdogTimer) {
+        clearTimeout(speechWatchdogTimer);
+        speechWatchdogTimer = null;
+      }
+    };
+
+    utterance.onerror = () => {
+      activeUtterances.delete(utterance);
+      if (speechWatchdogTimer) {
+        clearTimeout(speechWatchdogTimer);
+        speechWatchdogTimer = null;
+      }
+      // If this is STILL the active request (not superseded by a newer speakWord or stopSpeaking),
+      // even if synth.cancel() from the previous word caused an async 'canceled'/'interrupted' error
+      // on mobile, immediately play via HTML5 Audio TTS so the word is never skipped!
+      triggerFallbackIfStillCurrent();
+    };
+
+    synth.speak(utterance);
+
+    // Watchdog: if speechSynthesis gets stuck in queue or silently fails to fire onstart within 350ms,
+    // cancel the stuck utterance and play the fallback HTML5 Audio stream so every word is read.
+    speechWatchdogTimer = setTimeout(() => {
+      if (!hasStarted && myRequestId === speechRequestId) {
+        try {
+          synth.cancel();
+        } catch {
+          // Ignore
+        }
+        triggerFallbackIfStillCurrent();
+      }
+    }, 350);
   } catch {
     playFallbackAudioTts(cleanText, lang);
   }
@@ -503,6 +532,7 @@ export function speakWordSequence(
     try {
       const synth = window.speechSynthesis;
       if (synth.paused) synth.resume();
+      if (synth.speaking || synth.pending) synth.cancel();
 
       const utterance = new SpeechSynthesisUtterance(cleanText);
       activeUtterances.add(utterance);
@@ -516,6 +546,7 @@ export function speakWordSequence(
       utterance.volume = 1.0;
 
       let started = false;
+      let fallbackUsed = false;
 
       utterance.onstart = () => {
         started = true;
@@ -523,29 +554,33 @@ export function speakWordSequence(
 
       utterance.onend = () => {
         activeUtterances.delete(utterance);
-        advanceNext();
+        if (!fallbackUsed) advanceNext();
       };
 
-      utterance.onerror = (event) => {
+      utterance.onerror = () => {
         activeUtterances.delete(utterance);
-        const errType = (event as SpeechSynthesisErrorEvent)?.error;
-        if (errType !== 'canceled' && errType !== 'interrupted') {
+        if (!started && !stopTopicPlaybackFlag && !fallbackUsed) {
+          fallbackUsed = true;
           playFallbackAudioTts(cleanText, 'en-US', advanceNext);
-        } else {
+        } else if (!fallbackUsed) {
           advanceNext();
         }
       };
 
       synth.speak(utterance);
 
-      if (isMobileDevice()) {
-        setTimeout(() => {
-          if (!started && !synth.speaking && !stopTopicPlaybackFlag) {
-            activeUtterances.delete(utterance);
-            playFallbackAudioTts(cleanText, 'en-US', advanceNext);
+      setTimeout(() => {
+        if (!started && !stopTopicPlaybackFlag && !fallbackUsed) {
+          fallbackUsed = true;
+          activeUtterances.delete(utterance);
+          try {
+            synth.cancel();
+          } catch {
+            // Ignore
           }
-        }, 500);
-      }
+          playFallbackAudioTts(cleanText, 'en-US', advanceNext);
+        }
+      }, 400);
     } catch {
       playFallbackAudioTts(cleanText, 'en-US', advanceNext);
     }
