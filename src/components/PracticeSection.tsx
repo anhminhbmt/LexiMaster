@@ -22,7 +22,7 @@ import {
 import { VocabItem, QuizMode, QuizQuestionType, QuizSessionStats } from '../types.ts';
 import { QuizPlayer } from './QuizPlayer.tsx';
 import { ALL_TOPIC_NAMES } from '../data/starterVocab.ts';
-import { speakWord } from '../utils/sound.ts';
+import { speakWord, unlockMobileAudio } from '../utils/sound.ts';
 import { getPhonetic } from '../utils/phonetics.ts';
 
 interface PracticeSectionProps {
@@ -173,6 +173,7 @@ export const PracticeSection: React.FC<PracticeSectionProps> = ({
 
   const handleStart = () => {
     if (activePool.length === 0) return;
+    unlockMobileAudio();
     setIsPlaying(true);
   };
 

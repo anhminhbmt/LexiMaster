@@ -25,7 +25,8 @@ import {
   playSuccessTone, 
   playErrorTone, 
   playMatchClick, 
-  speakWord 
+  speakWord,
+  unlockMobileAudio
 } from '../utils/sound.ts';
 import { getPhonetic } from '../utils/phonetics.ts';
 
@@ -88,6 +89,7 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
 
   const currentQ = questions[currentIndex];
   const currentItem = currentQ?.item;
+  const lastAutoSpokenIndexRef = useRef<number>(-1);
 
   // Set up question state whenever currentIndex changes
   useEffect(() => {
@@ -101,12 +103,19 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
     setSelectedOption(null);
 
     if (currentQ.type === 'vn-to-en' || currentQ.type === 'en-to-vn') {
+      // Avoid auto-focusing input immediately on mobile if it steals touch events, or focus gently
       setTimeout(() => {
         inputRef.current?.focus();
       }, 100);
     }
 
-    if (currentQ.type === 'en-to-vn' && soundEnabled && currentQ.item) {
+    if (
+      currentQ.type === 'en-to-vn' &&
+      soundEnabled &&
+      currentQ.item &&
+      lastAutoSpokenIndexRef.current !== currentIndex
+    ) {
+      lastAutoSpokenIndexRef.current = currentIndex;
       speakWord(currentQ.item.word);
     }
 
@@ -134,6 +143,8 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
   const handleTypingSubmit = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (hasSubmitted || !typedAnswer.trim() || !currentItem) return;
+
+    unlockMobileAudio();
 
     const isVnToEn = currentQ.type === 'vn-to-en';
     const target = isVnToEn ? currentItem.word : currentItem.meaning;
@@ -167,7 +178,11 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
       ]);
     } else {
       setIsAnswerCorrect(false);
-      if (soundEnabled) playErrorTone();
+      if (soundEnabled) {
+        playErrorTone();
+        // Always auto-speak the English word after answering so mobile/desktop users hear it even when wrong
+        speakWord(currentItem.word);
+      }
       setStreak(0);
 
       setResults(prev => [
@@ -186,9 +201,13 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
   // Override answer to correct (User accepts close answer in EN to VN)
   const handleAcceptCloseAnswer = () => {
     if (isOverridden || !currentItem) return;
+    unlockMobileAudio();
     setIsOverridden(true);
     setIsAnswerCorrect(true);
-    if (soundEnabled) playSuccessTone();
+    if (soundEnabled) {
+      playSuccessTone();
+      speakWord(currentItem.word);
+    }
 
     const newStreak = streak + 1;
     setStreak(newStreak);
@@ -210,6 +229,7 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
   // Multiple Choice selection
   const handleSelectOption = (option: string) => {
     if (hasSubmitted || !currentItem) return;
+    unlockMobileAudio();
     setSelectedOption(option);
     setHasSubmitted(true);
 
@@ -217,12 +237,14 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
     setIsAnswerCorrect(isCorrect);
 
     if (isCorrect) {
-      if (soundEnabled) playSuccessTone();
+      if (soundEnabled) {
+        playSuccessTone();
+        speakWord(currentItem.word);
+      }
       const newStreak = streak + 1;
       setStreak(newStreak);
       if (newStreak > bestStreak) setBestStreak(newStreak);
       setScore(prev => prev + 100 + newStreak * 10);
-      if (soundEnabled) speakWord(currentItem.word);
 
       setResults(prev => [
         ...prev,
@@ -235,7 +257,11 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
         },
       ]);
     } else {
-      if (soundEnabled) playErrorTone();
+      if (soundEnabled) {
+        playErrorTone();
+        // Always auto-speak the correct English word after answering
+        speakWord(currentItem.word);
+      }
       setStreak(0);
 
       setResults(prev => [
@@ -254,11 +280,17 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
   // Matching interactions
   const handleWordClick = (wordId: string) => {
     if (matchedIds.has(wordId) || wrongMatchPair || hasSubmitted) return;
+    unlockMobileAudio();
     if (soundEnabled) playMatchClick();
     setSelectedWordId(wordId);
 
     if (selectedMeaningId) {
       checkMatchingPair(wordId, selectedMeaningId);
+    } else if (soundEnabled) {
+      const clickedWord = matchingWords.find(w => w.id === wordId);
+      if (clickedWord) {
+        speakWord(clickedWord.text);
+      }
     }
   };
 
@@ -329,8 +361,16 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
 
   // Advance to next question or finish
   const handleNextQuestion = () => {
-    if (currentIndex + 1 < questions.length) {
-      setCurrentIndex(prev => prev + 1);
+    unlockMobileAudio();
+    const nextIdx = currentIndex + 1;
+    if (nextIdx < questions.length) {
+      const nextQ = questions[nextIdx];
+      // Trigger speech synchronously inside the user tap handler for mobile browser compatibility
+      if (nextQ?.type === 'en-to-vn' && soundEnabled && nextQ.item) {
+        lastAutoSpokenIndexRef.current = nextIdx;
+        speakWord(nextQ.item.word);
+      }
+      setCurrentIndex(nextIdx);
     } else {
       finishQuiz();
     }
@@ -505,6 +545,12 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
               <button
                 type="submit"
                 disabled={!typedAnswer.trim()}
+                onPointerDown={e => {
+                  if (typedAnswer.trim() && !hasSubmitted) {
+                    e.preventDefault();
+                    handleTypingSubmit();
+                  }
+                }}
                 className={`w-full py-3 rounded-xl font-bold text-sm shadow-md transition-all ${
                   typedAnswer.trim()
                     ? 'bg-indigo-600 hover:bg-indigo-700 text-white hover:scale-[1.01]'
@@ -634,6 +680,12 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
               <button
                 type="submit"
                 disabled={!typedAnswer.trim()}
+                onPointerDown={e => {
+                  if (typedAnswer.trim() && !hasSubmitted) {
+                    e.preventDefault();
+                    handleTypingSubmit();
+                  }
+                }}
                 className={`w-full py-3 rounded-xl font-bold text-sm shadow-md transition-all ${
                   typedAnswer.trim()
                     ? 'bg-indigo-600 hover:bg-indigo-700 text-white hover:scale-[1.01]'
@@ -645,13 +697,23 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
             ) : (
               <div className="space-y-4 animate-in fade-in zoom-in-95 duration-200">
                 {isAnswerCorrect ? (
-                  <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-1">
+                  <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl text-center space-y-1.5">
                     <div className="flex items-center justify-center gap-2 text-emerald-700 font-extrabold text-base">
                       <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                       <span>{isOverridden ? 'Đã chấp nhận câu trả lời của bạn!' : 'Chính xác!'}</span>
                     </div>
                     <div className="text-emerald-900 font-bold text-base">
                       Nghĩa gốc: {currentItem.meaning}
+                    </div>
+                    <div className="pt-1 flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => speakWord(currentItem.word)}
+                        className="px-3 py-1 rounded-lg bg-emerald-100 text-emerald-800 hover:bg-emerald-200 text-xs font-bold inline-flex items-center gap-1"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>Đọc lại: {currentItem.word}</span>
+                      </button>
                     </div>
                   </div>
                 ) : (
@@ -663,6 +725,16 @@ export const QuizPlayer: React.FC<QuizPlayerProps> = ({
                     <div>
                       <div className="text-xs text-rose-600 mb-0.5">Nghĩa gốc trong danh sách:</div>
                       <div className="text-rose-950 font-black text-lg">{currentItem.meaning}</div>
+                    </div>
+                    <div className="flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => speakWord(currentItem.word)}
+                        className="px-3 py-1 rounded-lg bg-rose-100 text-rose-800 hover:bg-rose-200 text-xs font-bold inline-flex items-center gap-1"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>Đọc lại: {currentItem.word}</span>
+                      </button>
                     </div>
 
                     {!isOverridden && (

@@ -323,15 +323,79 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
         .trim();
     }
 
-    function speakWord(text) {
-      if (!('speechSynthesis' in window)) return;
+    const activeUtterances = new Set();
+    let sharedAudioEl = null;
+
+    function getSharedAudio() {
+      if (!sharedAudioEl && typeof Audio !== 'undefined') {
+        sharedAudioEl = new Audio();
+        sharedAudioEl.preload = 'auto';
+        sharedAudioEl.setAttribute('playsinline', 'true');
+      }
+      return sharedAudioEl;
+    }
+
+    function playFallbackTts(cleanText) {
       try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(cleanWordForSpeech(text));
-        u.lang = 'en-US';
-        u.rate = 0.92;
-        window.speechSynthesis.speak(u);
+        const audio = getSharedAudio();
+        if (!audio || !cleanText) return;
+        audio.pause();
+        audio.src = 'https://translate.googleapis.com/translate_tts?client=gtx&ie=UTF-8&tl=en&q=' + encodeURIComponent(cleanText);
+        audio.volume = 1.0;
+        const p = audio.play();
+        if (p && p.catch) p.catch(function(){});
       } catch (e) {}
+    }
+
+    function speakWord(text) {
+      const clean = cleanWordForSpeech(text);
+      if (!clean) return;
+      if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+        playFallbackTts(clean);
+        return;
+      }
+      try {
+        const synth = window.speechSynthesis;
+        if (synth.paused) synth.resume();
+        const wasSpeaking = synth.speaking || synth.pending;
+        if (wasSpeaking) synth.cancel();
+
+        const runSpeak = function() {
+          try {
+            const u = new SpeechSynthesisUtterance(clean);
+            activeUtterances.add(u);
+            u.lang = 'en-US';
+            u.rate = 0.92;
+            u.volume = 1.0;
+            let started = false;
+            u.onstart = function() { started = true; };
+            u.onend = function() { activeUtterances.delete(u); };
+            u.onerror = function(ev) {
+              activeUtterances.delete(u);
+              if (ev && ev.error !== 'canceled' && ev.error !== 'interrupted') {
+                playFallbackTts(clean);
+              }
+            };
+            synth.speak(u);
+            setTimeout(function() {
+              if (!started && !synth.speaking) {
+                activeUtterances.delete(u);
+                playFallbackTts(clean);
+              }
+            }, 450);
+          } catch (err) {
+            playFallbackTts(clean);
+          }
+        };
+
+        if (wasSpeaking) {
+          setTimeout(runSpeak, 40);
+        } else {
+          runSpeak();
+        }
+      } catch (e) {
+        playFallbackTts(clean);
+      }
     }
 
     function toggleSound() {

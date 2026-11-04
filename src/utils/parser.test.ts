@@ -10,6 +10,13 @@ import {
 } from './parser.ts';
 import { CURRICULUM_UNITS, createInitialVocabList } from '../data/starterVocab.ts';
 import { getPhonetic } from './phonetics.ts';
+import { formatTextForSpeech } from './sound.ts';
+
+test('formatTextForSpeech cleans abbreviations and slashes for natural speech synthesis', () => {
+  assert.equal(formatTextForSpeech('Put sth down'), 'Put something down');
+  assert.equal(formatTextForSpeech('Cow / Beef'), 'Cow, Beef');
+  assert.equal(formatTextForSpeech('I come from...'), 'I come from');
+});
 
 test('parseVocabText parses standard hyphen separated lines and UNIT topic headers', () => {
   const input = `
