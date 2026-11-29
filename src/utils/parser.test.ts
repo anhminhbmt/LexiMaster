@@ -8,7 +8,13 @@ import {
   generateUnifiedQuizQueue,
   levenshteinDistance
 } from './parser.ts';
-import { CURRICULUM_UNITS, createInitialVocabList } from '../data/starterVocab.ts';
+import {
+  CURRICULUM_UNITS,
+  EMPOWER_A2_UNITS,
+  CATEGORY_EMPOWER_A2,
+  createInitialVocabList,
+  syncWithCurriculumVocab,
+} from '../data/starterVocab.ts';
 import { getPhonetic } from './phonetics.ts';
 import { formatTextForSpeech } from './sound.ts';
 
@@ -22,6 +28,7 @@ test('formatTextForSpeech cleans abbreviations, slashes, parentheses, and region
   assert.equal(formatTextForSpeech('Short (hair)'), 'Short hair');
   assert.equal(formatTextForSpeech('PE (Physical Education)'), 'PE, Physical Education');
   assert.equal(formatTextForSpeech('King-size bed'), 'King-size bed');
+  assert.equal(formatTextForSpeech('tidy (up)'), 'tidy up');
 });
 
 test('parseVocabText parses standard hyphen separated lines and UNIT topic headers', () => {
@@ -95,10 +102,11 @@ test('checkTypingMatch handles exact match, slash alternatives, and minor typos'
   assert.equal(mismatch.isClose, false);
 });
 
-test('CURRICULUM_UNITS and createInitialVocabList contain all 42 units starting from UNIT 3 with IPA phonetics and all 13 new Unit 55 words', () => {
-  assert.equal(CURRICULUM_UNITS.length, 42);
+test('CURRICULUM_UNITS and createInitialVocabList contain 48 units (42 general + 6 Empower A2) with valid IPA phonetics', () => {
+  assert.equal(CURRICULUM_UNITS.length, 48);
+  assert.equal(EMPOWER_A2_UNITS.length, 6);
   const initialList = createInitialVocabList();
-  assert.ok(initialList.length >= 460);
+  assert.ok(initialList.length >= 640);
   assert.equal(initialList[0].word, 'Monday');
   assert.equal(initialList[0].phonetic, '/ˈmʌn.deɪ/');
   assert.equal(initialList[0].topic, 'UNIT 3: DAYS, DATES & SEASONS (Ngày, Tháng & Mùa)');
@@ -109,6 +117,44 @@ test('CURRICULUM_UNITS and createInitialVocabList contain all 42 units starting 
     assert.ok(phonetic.startsWith('/'), `Missing phonetic slash for ${item.word}: ${phonetic}`);
     assert.ok(phonetic.length >= 3, `Phonetic too short for ${item.word}: ${phonetic}`);
   }
+
+  // Verify Empower A2 section has 6 units and 64 words with category === 'Empower A2'
+  const empowerItems = initialList.filter(i => i.category === CATEGORY_EMPOWER_A2);
+  assert.equal(empowerItems.length, 64);
+
+  const empowerUnitsSet = new Set(empowerItems.map(i => i.topic));
+  assert.equal(empowerUnitsSet.size, 6);
+  assert.ok(empowerUnitsSet.has('Unit 7: Travel and Transport (Du lịch và Giao thông)'));
+  assert.ok(empowerUnitsSet.has('Unit 8: Clothes and Shopping (Quần áo và Mua sắm)'));
+  assert.ok(empowerUnitsSet.has('Unit 9: Art and Culture (Nghệ thuật và Văn hóa)'));
+  assert.ok(empowerUnitsSet.has('Unit 10: Home and Housework (Nhà cửa và Việc nhà)'));
+  assert.ok(empowerUnitsSet.has('Unit 11: Free time and Entertainment (Thời gian rảnh và Giải trí)'));
+  assert.ok(empowerUnitsSet.has('Unit 12: Places and Descriptions (Địa điểm và Mô tả)'));
+
+  const sampleChecks = [
+    { word: 'aeroplane', meaning: 'máy bay', phonetic: '/ˈeə.rə.pleɪn/' },
+    { word: 'change trains', meaning: 'đổi tàu, xe', phonetic: '/tʃeɪndʒ ˈtreɪnz/' },
+    { word: 'jewellery', meaning: 'đồ trang sức', phonetic: '/ˈdʒuː.əl.ri/' },
+    { word: 'exhibition', meaning: 'triển lãm', phonetic: '/ˌek.sɪˈbɪʃ.ən/' },
+    { word: 'do the ironing', meaning: 'là/ủi quần áo', phonetic: '/duː ði ˈaɪ.ə.nɪŋ/' },
+    { word: 'tidy (up)', meaning: 'dọn dẹp gọn gàng', phonetic: '/ˈtaɪ.di (ʌp)/' },
+    { word: 'social media', meaning: 'mạng xã hội', phonetic: '/ˌsəʊ.ʃəl ˈmiː.di.ə/' },
+    { word: 'souvenir', meaning: 'quà lưu niệm', phonetic: '/ˌsuː.vəˈnɪə(r)/' },
+  ];
+
+  for (const exp of sampleChecks) {
+    const found = empowerItems.find(x => x.word === exp.word);
+    assert.ok(found, `Expected ${exp.word} in Empower A2`);
+    assert.equal(found.meaning, exp.meaning);
+    assert.equal(found.phonetic, exp.phonetic);
+  }
+
+  // Verify syncWithCurriculumVocab automatically adds Empower A2 to existing saved lists
+  const oldSaved = [
+    { id: 'old-1', word: 'Monday', meaning: 'Thứ Hai', topic: 'UNIT 3: DAYS, DATES & SEASONS (Ngày, Tháng & Mùa)', createdAt: 1 },
+  ];
+  const synced = syncWithCurriculumVocab(oldSaved);
+  assert.equal(synced.filter(i => i.category === CATEGORY_EMPOWER_A2).length, 64);
 
   // Verify the 13 new words in UNIT 54 & 55: HOLIDAY & HOTEL ROOM (Du lịch & Khách sạn)
   const unit55Items = initialList.filter(
@@ -246,3 +292,60 @@ test('generateUnifiedQuizQueue generates mixed questions with all 4 types and cu
   const matchingQuestion = queue.find(q => q.type === 'matching');
   assert.ok(matchingQuestion?.matchingItems && matchingQuestion.matchingItems.length >= 2);
 });
+
+test('syncWithCurriculumVocab guarantees unique IDs when saved items collide with curriculum IDs like vocab-u-340', () => {
+  const collidingSaved = [
+    // Simulates an old saved item whose sequential ID collides with a newly indexed curriculum word
+    {
+      id: 'vocab-u-340',
+      word: 'Sandwich',
+      meaning: 'Bánh mì kẹp',
+      topic: 'UNIT 27: IN CAFÉ & RESTAURANT (Quán cà phê & Nhà hàng)',
+      createdAt: 1,
+    },
+    // Simulates shifted sequential IDs from previous curriculum versions
+    {
+      id: 'vocab-u-10',
+      word: 'Monday',
+      meaning: 'Thứ Hai',
+      topic: 'UNIT 3: DAYS, DATES & SEASONS (Ngày, Tháng & Mùa)',
+      createdAt: 2,
+      stats: { correctCount: 4, wrongCount: 1 },
+    },
+    // Simulates duplicate IDs inside custom saved items
+    {
+      id: 'vocab-custom-dup',
+      word: 'CustomWordA',
+      meaning: 'Từ A',
+      topic: 'Custom Topic',
+      createdAt: 3,
+    },
+    {
+      id: 'vocab-custom-dup',
+      word: 'CustomWordB',
+      meaning: 'Từ B',
+      topic: 'Custom Topic',
+      createdAt: 4,
+    },
+  ];
+
+  const synced = syncWithCurriculumVocab(collidingSaved);
+  const ids = synced.map(item => item.id);
+  const uniqueIds = new Set(ids);
+
+  assert.equal(uniqueIds.size, ids.length, 'Every synced item must have a strictly unique ID');
+  assert.equal(ids.filter(id => id === 'vocab-u-340').length, 1, 'vocab-u-340 must appear only once');
+
+  // Verify user stats on matched curriculum word are preserved
+  const monday = synced.find(
+    i => i.word === 'Monday' && i.topic === 'UNIT 3: DAYS, DATES & SEASONS (Ngày, Tháng & Mùa)'
+  );
+  assert.deepEqual(monday?.stats, { correctCount: 4, wrongCount: 1 });
+
+  // Verify custom items are preserved with unique IDs
+  const customA = synced.find(i => i.word === 'CustomWordA');
+  const customB = synced.find(i => i.word === 'CustomWordB');
+  assert.ok(customA && customB);
+  assert.notEqual(customA.id, customB.id);
+});
+

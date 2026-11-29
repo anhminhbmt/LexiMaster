@@ -15,7 +15,7 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="referrer" content="no-referrer">
   <title>LexiMaster - Học & Ôn Tập Từ Vựng Tiếng Anh Theo Chủ Đề</title>
-  <meta name="description" content="Ứng dụng học từ vựng tiếng Anh theo 42 chủ đề có phát âm chuẩn và bài kiểm tra kết hợp cả 4 dạng câu hỏi.">
+  <meta name="description" content="Ứng dụng học từ vựng tiếng Anh theo 48 chủ đề (bao gồm Empower A2) có phát âm chuẩn và bài kiểm tra kết hợp cả 4 dạng câu hỏi.">
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Google Fonts: Be Vietnam Pro -->
@@ -135,15 +135,23 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
 
         <div class="p-4 sm:p-6 space-y-4">
           <div class="flex items-center justify-between gap-2 flex-wrap">
-            <button id="btn-all-topics" onclick="selectTopic('ALL')" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow-sm">
-              Tất cả chủ đề
-            </button>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button id="btn-all-topics" onclick="selectCategory('ALL')" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow-sm">
+                Tất cả chủ đề
+              </button>
+              <button id="btn-empower-topics" onclick="selectCategory('Empower A2')" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100">
+                🎓 Empower A2
+              </button>
+              <button id="btn-general-topics" onclick="selectCategory('Bộ từ vựng cơ bản')" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 hover:bg-slate-200">
+                Bộ từ vựng cơ bản
+              </button>
+            </div>
             <div id="selected-topic-actions" class="hidden flex items-center gap-2">
               <button id="btn-autoplay-topic" onclick="toggleAutoPlayCurrentList()" class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100">
-                🔊 Đọc phát âm cả chủ đề này
+                🔊 Đọc phát âm mục đang chọn
               </button>
               <button onclick="openPracticeForCurrentTopic()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">
-                ▶ Kiểm tra chủ đề này
+                ▶ Kiểm tra mục đang chọn
               </button>
             </div>
           </div>
@@ -168,7 +176,7 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
               🔊 Đọc lần lượt
             </button>
             <button onclick="resetStarterVocab()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold">
-              ↻ Nạp lại 42 Unit
+              ↻ Nạp lại 48 Unit
             </button>
           </div>
         </div>
@@ -206,9 +214,12 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
         <div class="space-y-3 bg-slate-50/70 p-4 sm:p-5 rounded-2xl border border-slate-200/80">
           <div class="flex items-center justify-between flex-wrap gap-2">
             <label class="text-xs sm:text-sm font-extrabold text-slate-800 uppercase">1. Chọn Chủ Đề (Unit) Muốn Kiểm Tra</label>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
               <button onclick="setPracticeTopicMode('ALL')" id="prac-topic-all" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white">
                 Tất cả chủ đề
+              </button>
+              <button onclick="setPracticeTopicMode('EMPOWER_A2')" id="prac-topic-empower" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-50 border border-emerald-200 text-emerald-800">
+                🎓 Empower A2
               </button>
               <button onclick="setPracticeTopicMode('CUSTOM')" id="prac-topic-custom" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-700">
                 Chọn từng Unit cụ thể
@@ -290,6 +301,7 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
     }
 
     let soundEnabled = true;
+    let selectedCategory = 'ALL';
     let selectedTopic = 'ALL';
     let isAutoPlaying = false;
     let stopAutoPlayFlag = false;
@@ -429,21 +441,31 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
 
     function getTopicGroups() {
       const map = new Map();
+      const cats = new Map();
       vocabList.forEach(item => {
         const t = item.topic || 'Chủ đề chung';
         map.set(t, (map.get(t) || 0) + 1);
+        if (!cats.has(t)) cats.set(t, item.category || 'Bộ từ vựng cơ bản');
       });
-      return Array.from(map.entries()).map(([topic, count]) => ({ topic, count }));
+      return Array.from(map.entries()).map(([topic, count]) => ({ topic, count, category: cats.get(topic) }));
     }
 
     function getFilteredVocab() {
       const q = (document.getElementById('vocab-search')?.value || '').trim().toLowerCase();
       return vocabList.filter(item => {
         const t = item.topic || 'Chủ đề chung';
+        const c = item.category || 'Bộ từ vựng cơ bản';
+        if (selectedCategory !== 'ALL' && c !== selectedCategory) return false;
         if (selectedTopic !== 'ALL' && t !== selectedTopic) return false;
         if (!q) return true;
         return item.word.toLowerCase().includes(q) || item.meaning.toLowerCase().includes(q) || t.toLowerCase().includes(q);
       });
+    }
+
+    function selectCategory(cat) {
+      selectedCategory = cat;
+      selectedTopic = 'ALL';
+      renderAll();
     }
 
     function renderAll() {
@@ -459,28 +481,52 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
     function renderTopics() {
       const groups = getTopicGroups();
       const q = (document.getElementById('topic-search')?.value || '').trim().toLowerCase();
-      const filteredGroups = q ? groups.filter(g => g.topic.toLowerCase().includes(q)) : groups;
+      const filteredGroups = groups.filter(g => {
+        if (selectedCategory !== 'ALL' && g.category !== selectedCategory) return false;
+        return !q || g.topic.toLowerCase().includes(q);
+      });
+
+      const empowerGroups = groups.filter(g => g.category === 'Empower A2');
+      const empowerWords = empowerGroups.reduce((s, g) => s + g.count, 0);
+      const generalGroups = groups.filter(g => g.category !== 'Empower A2');
 
       const btnAll = document.getElementById('btn-all-topics');
-      btnAll.textContent = 'Tất cả chủ đề (' + vocabList.length + ' từ)';
-      btnAll.className = selectedTopic === 'ALL'
+      btnAll.textContent = 'Tất cả (' + vocabList.length + ' từ)';
+      btnAll.className = (selectedCategory === 'ALL' && selectedTopic === 'ALL')
         ? 'px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow-sm'
         : 'px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 hover:bg-slate-200';
 
-      document.getElementById('selected-topic-actions').classList.toggle('hidden', selectedTopic === 'ALL');
+      const btnEmp = document.getElementById('btn-empower-topics');
+      if (btnEmp) {
+        btnEmp.textContent = '🎓 Empower A2 (' + empowerGroups.length + ' Unit • ' + empowerWords + ' từ)';
+        btnEmp.className = selectedCategory === 'Empower A2'
+          ? 'px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 text-white shadow-sm'
+          : 'px-4 py-2 rounded-xl text-xs font-extrabold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100';
+      }
+
+      const btnGen = document.getElementById('btn-general-topics');
+      if (btnGen) {
+        btnGen.textContent = 'Bộ từ vựng cơ bản (' + generalGroups.length + ' Unit)';
+        btnGen.className = selectedCategory === 'Bộ từ vựng cơ bản'
+          ? 'px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 text-white shadow-sm'
+          : 'px-4 py-2 rounded-xl text-xs font-extrabold bg-slate-100 text-slate-700 hover:bg-slate-200';
+      }
+
+      document.getElementById('selected-topic-actions').classList.toggle('hidden', selectedTopic === 'ALL' && selectedCategory === 'ALL');
 
       const grid = document.getElementById('topics-grid');
       grid.innerHTML = filteredGroups.map(g => {
         const isSel = selectedTopic === g.topic;
+        const isEmp = g.category === 'Empower A2';
         const safeTopic = g.topic.replace(/'/g, "\\\\'");
         return \`
-          <div onclick="selectTopic('\${safeTopic}')" class="p-3 rounded-2xl border text-left cursor-pointer transition-all flex items-center justify-between gap-2 \${isSel ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-100' : 'border-slate-200 bg-white hover:border-indigo-300'}">
+          <div onclick="selectTopic('\${safeTopic}')" class="p-3 rounded-2xl border text-left cursor-pointer transition-all flex items-center justify-between gap-2 \${isSel ? (isEmp ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-100' : 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-100') : (isEmp ? 'border-emerald-200 bg-emerald-50/20 hover:border-emerald-400' : 'border-slate-200 bg-white hover:border-indigo-300')}">
             <div class="min-w-0 flex-1">
-              <div class="font-bold text-xs truncate \${isSel ? 'text-indigo-950' : 'text-slate-800'}">\${g.topic}</div>
+              <div class="font-bold text-xs truncate \${isSel ? 'text-indigo-950' : 'text-slate-800'}">\${isEmp ? '[Empower A2] ' : ''}\${g.topic}</div>
               <div class="text-[11px] text-slate-500 font-medium mt-0.5">\${g.count} từ vựng</div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
-              <button onclick="event.stopPropagation(); startPracticeForTopic('\${safeTopic}')" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold">▶ Học</button>
+              <button onclick="event.stopPropagation(); startPracticeForTopic('\${safeTopic}')" class="px-2.5 py-1.5 rounded-lg \${isEmp ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-indigo-600 hover:bg-indigo-700'} text-white text-[11px] font-bold">▶ Học</button>
               <button onclick="event.stopPropagation(); deleteTopic('\${safeTopic}')" title="Xóa chủ đề" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 text-xs">🗑</button>
             </div>
           </div>
@@ -490,7 +536,7 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
 
     function renderVocabTable() {
       const list = getFilteredVocab();
-      document.getElementById('current-topic-title').textContent = selectedTopic === 'ALL' ? 'Tất cả từ vựng' : selectedTopic;
+      document.getElementById('current-topic-title').textContent = selectedTopic !== 'ALL' ? selectedTopic : (selectedCategory === 'ALL' ? 'Tất cả từ vựng' : 'Mục ' + selectedCategory);
       document.getElementById('filtered-count-badge').textContent = list.length + ' từ';
       const tbody = document.getElementById('vocab-table-body');
       if (list.length === 0) {
@@ -621,6 +667,9 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
       if (selectedTopic !== 'ALL') {
         practiceTopicMode = 'CUSTOM';
         practiceSelectedTopics = [selectedTopic];
+      } else if (selectedCategory === 'Empower A2') {
+        practiceTopicMode = 'EMPOWER_A2';
+        practiceSelectedTopics = getTopicGroups().filter(g => g.category === 'Empower A2').map(g => g.topic);
       } else {
         practiceTopicMode = 'ALL';
       }
@@ -636,6 +685,9 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
     }
 
     function getActivePracticePool() {
+      if (practiceTopicMode === 'EMPOWER_A2') {
+        return vocabList.filter(i => i.category === 'Empower A2');
+      }
       if (practiceTopicMode === 'ALL' || practiceSelectedTopics.length === 0) return vocabList;
       return vocabList.filter(i => practiceSelectedTopics.includes(i.topic || 'Chủ đề chung'));
     }
@@ -699,6 +751,12 @@ export function generateStandaloneSingleHtml(vocabList: VocabItem[]): string {
       document.getElementById('prac-topic-all').className = practiceTopicMode === 'ALL'
         ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white'
         : 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-700';
+      const btnPracEmp = document.getElementById('prac-topic-empower');
+      if (btnPracEmp) {
+        btnPracEmp.className = practiceTopicMode === 'EMPOWER_A2'
+          ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-600 text-white'
+          : 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-emerald-50 border border-emerald-200 text-emerald-800';
+      }
       document.getElementById('prac-topic-custom').className = practiceTopicMode === 'CUSTOM'
         ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 text-white'
         : 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-white border border-slate-200 text-slate-700';

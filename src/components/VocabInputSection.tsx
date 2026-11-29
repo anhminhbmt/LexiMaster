@@ -22,19 +22,26 @@ import {
   Square,
   ChevronDown,
   ChevronUp,
-  Headphones
+  Headphones,
+  GraduationCap
 } from 'lucide-react';
 import { VocabItem } from '../types.ts';
 import { parseVocabText } from '../utils/parser.ts';
 import { parseUploadedFile } from '../utils/fileExtractor.ts';
 import { speakWord, speakWordSequence, stopSpeaking } from '../utils/sound.ts';
-import { createInitialVocabList, ALL_TOPIC_NAMES } from '../data/starterVocab.ts';
+import {
+  createInitialVocabList,
+  ALL_TOPIC_NAMES,
+  CATEGORY_GENERAL,
+  CATEGORY_EMPOWER_A2,
+  CURRICULUM_UNITS,
+} from '../data/starterVocab.ts';
 import { getPhonetic } from '../utils/phonetics.ts';
 
 interface VocabInputSectionProps {
   vocabList: VocabItem[];
   setVocabList: React.Dispatch<React.SetStateAction<VocabItem[]>>;
-  onStartPractice: (selectedTopic?: string) => void;
+  onStartPractice: (selectedTopic?: string, selectedCategory?: string) => void;
 }
 
 export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
@@ -45,7 +52,8 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
   const [activeInputTab, setActiveInputTab] = useState<'single' | 'bulk' | 'file'>('single');
   const [showInputPanel, setShowInputPanel] = useState<boolean>(false);
 
-  // Selected topic filter ('ALL' or specific topic name)
+  // Selected category section ('ALL' | CATEGORY_GENERAL | CATEGORY_EMPOWER_A2) and topic filter
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [selectedTopic, setSelectedTopic] = useState<string>('ALL');
   const [topicSearch, setTopicSearch] = useState<string>('');
   const [showAllTopicsGrid, setShowAllTopicsGrid] = useState<boolean>(true);
@@ -87,44 +95,74 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
     };
   }, []);
 
-  // Compute topics and their counts from current vocabList
+  // Compute topics and their counts + category from current vocabList
   const topicGroups = useMemo(() => {
     const counts = new Map<string, number>();
+    const topicCategories = new Map<string, string>();
     for (const item of vocabList) {
       const t = item.topic || 'Chưa phân loại';
       counts.set(t, (counts.get(t) || 0) + 1);
+      if (!topicCategories.has(t)) {
+        topicCategories.set(t, item.category || CATEGORY_GENERAL);
+      }
     }
 
     // Preserve curriculum order first, then any custom topics
-    const orderedTopics: Array<{ topic: string; count: number }> = [];
+    const orderedTopics: Array<{ topic: string; count: number; category: string }> = [];
     const seen = new Set<string>();
 
     for (const unitName of ALL_TOPIC_NAMES) {
       if (counts.has(unitName)) {
-        orderedTopics.push({ topic: unitName, count: counts.get(unitName)! });
+        orderedTopics.push({
+          topic: unitName,
+          count: counts.get(unitName)!,
+          category: topicCategories.get(unitName) || CATEGORY_GENERAL,
+        });
         seen.add(unitName);
       }
     }
 
     for (const [t, c] of counts.entries()) {
       if (!seen.has(t)) {
-        orderedTopics.push({ topic: t, count: c });
+        orderedTopics.push({
+          topic: t,
+          count: c,
+          category: topicCategories.get(t) || CATEGORY_GENERAL,
+        });
       }
     }
 
     return orderedTopics;
   }, [vocabList]);
 
+  const categoryStats = useMemo(() => {
+    const generalTopics = topicGroups.filter(g => g.category !== CATEGORY_EMPOWER_A2);
+    const empowerTopics = topicGroups.filter(g => g.category === CATEGORY_EMPOWER_A2);
+    return {
+      generalTopicCount: generalTopics.length,
+      generalWordCount: generalTopics.reduce((acc, g) => acc + g.count, 0),
+      empowerTopicCount: empowerTopics.length,
+      empowerWordCount: empowerTopics.reduce((acc, g) => acc + g.count, 0),
+    };
+  }, [topicGroups]);
+
   const filteredTopicGroups = useMemo(() => {
     const q = topicSearch.toLowerCase().trim();
-    if (!q) return topicGroups;
-    return topicGroups.filter(g => g.topic.toLowerCase().includes(q));
-  }, [topicGroups, topicSearch]);
+    return topicGroups.filter(g => {
+      if (selectedCategory !== 'ALL' && g.category !== selectedCategory) return false;
+      if (!q) return true;
+      return g.topic.toLowerCase().includes(q) || g.category.toLowerCase().includes(q);
+    });
+  }, [topicGroups, topicSearch, selectedCategory]);
 
-  // Filtered vocabulary list based on selectedTopic and searchQuery
+  // Filtered vocabulary list based on selectedCategory, selectedTopic and searchQuery
   const filteredList = useMemo(() => {
     return vocabList.filter(item => {
       const itemTopic = item.topic || 'Chưa phân loại';
+      const itemCategory = item.category || CATEGORY_GENERAL;
+      if (selectedCategory !== 'ALL' && itemCategory !== selectedCategory) {
+        return false;
+      }
       if (selectedTopic !== 'ALL' && itemTopic !== selectedTopic) {
         return false;
       }
@@ -136,7 +174,12 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
         itemTopic.toLowerCase().includes(q)
       );
     });
-  }, [vocabList, selectedTopic, searchQuery]);
+  }, [vocabList, selectedCategory, selectedTopic, searchQuery]);
+
+  const handleSelectCategory = (cat: string) => {
+    setSelectedCategory(cat);
+    setSelectedTopic('ALL');
+  };
 
   // Handle single word pronunciation with visual highlight
   const handleSpeakSingleWord = (item: VocabItem) => {
@@ -349,7 +392,12 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
 
           <button
             type="button"
-            onClick={() => onStartPractice(selectedTopic === 'ALL' ? undefined : selectedTopic)}
+            onClick={() =>
+              onStartPractice(
+                selectedTopic === 'ALL' ? undefined : selectedTopic,
+                selectedTopic === 'ALL' && selectedCategory !== 'ALL' ? selectedCategory : undefined
+              )
+            }
             disabled={vocabList.length === 0}
             className={`flex-1 sm:flex-none px-6 py-3.5 rounded-2xl font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg transition-all ${
               vocabList.length === 0
@@ -358,9 +406,11 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
             }`}
           >
             <span>
-              {selectedTopic === 'ALL'
-                ? 'Ôn tập tất cả chủ đề'
-                : `Luyện tập chủ đề đang chọn`}
+              {selectedTopic !== 'ALL'
+                ? 'Luyện tập chủ đề đang chọn'
+                : selectedCategory === CATEGORY_EMPOWER_A2
+                  ? 'Luyện tập mục Empower A2'
+                  : 'Ôn tập tất cả chủ đề'}
             </span>
             <ArrowRight className="w-4 h-4" />
           </button>
@@ -662,22 +712,74 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
 
         {showAllTopicsGrid && (
           <div className="p-4 sm:p-6 space-y-4">
-            {/* All Topics Pill + Individual Topic Cards */}
-            <div className="flex items-center justify-between gap-2 flex-wrap">
+            {/* Dedicated Section Tabs: All / General / Empower A2 */}
+            <div className="flex flex-wrap items-center gap-2 pb-3 border-b border-slate-100">
               <button
                 type="button"
-                onClick={() => setSelectedTopic('ALL')}
-                className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-2 ${
-                  selectedTopic === 'ALL'
+                onClick={() => handleSelectCategory('ALL')}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-2 ${
+                  selectedCategory === 'ALL' && selectedTopic === 'ALL'
+                    ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-200'
+                    : selectedCategory === 'ALL'
+                      ? 'bg-indigo-50 text-indigo-800 border border-indigo-200'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <span>Tất cả ({topicGroups.length} chủ đề • {vocabList.length} từ)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectCategory(CATEGORY_EMPOWER_A2)}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-2 ${
+                  selectedCategory === CATEGORY_EMPOWER_A2
+                    ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-200'
+                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+                }`}
+              >
+                <GraduationCap className="w-4 h-4 shrink-0" />
+                <span>
+                  Empower A2 ({categoryStats.empowerTopicCount} Unit • {categoryStats.empowerWordCount} từ)
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectCategory(CATEGORY_GENERAL)}
+                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all flex items-center gap-2 ${
+                  selectedCategory === CATEGORY_GENERAL
                     ? 'bg-indigo-600 text-white shadow-sm ring-2 ring-indigo-200'
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                <span>Tất cả chủ đề ({vocabList.length} từ)</span>
+                <span>
+                  Bộ từ vựng cơ bản ({categoryStats.generalTopicCount} Unit • {categoryStats.generalWordCount} từ)
+                </span>
               </button>
+            </div>
 
-              {selectedTopic !== 'ALL' && (
-                <div className="flex items-center gap-2">
+            {/* Active Section / Topic Actions */}
+            {(selectedTopic !== 'ALL' || selectedCategory !== 'ALL') && (
+              <div className="flex items-center justify-between gap-2 flex-wrap bg-slate-50 p-3 rounded-2xl border border-slate-200/80">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {selectedCategory === CATEGORY_EMPOWER_A2 && (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-extrabold px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">
+                      <GraduationCap className="w-3.5 h-3.5" />
+                      <span>Mục Empower A2 (Unit 7 – Unit 12)</span>
+                    </span>
+                  )}
+                  {selectedTopic !== 'ALL' && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTopic('ALL')}
+                      className="text-xs font-bold text-indigo-600 hover:underline"
+                    >
+                      ← Xem tất cả chủ đề trong mục này
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
                     onClick={handleToggleAutoPlayList}
@@ -695,39 +797,64 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
                     ) : (
                       <>
                         <Headphones className="w-3.5 h-3.5" />
-                        <span>Đọc phát âm cả chủ đề này</span>
+                        <span>
+                          {selectedTopic !== 'ALL'
+                            ? 'Đọc phát âm cả chủ đề này'
+                            : `Đọc phát âm mục ${selectedCategory}`}
+                        </span>
                       </>
                     )}
                   </button>
 
                   <button
                     type="button"
-                    onClick={() => onStartPractice(selectedTopic)}
+                    onClick={() =>
+                      onStartPractice(
+                        selectedTopic === 'ALL' ? undefined : selectedTopic,
+                        selectedTopic === 'ALL' && selectedCategory !== 'ALL' ? selectedCategory : undefined
+                      )
+                    }
                     className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition-all"
                   >
                     <Play className="w-3.5 h-3.5 fill-white" />
-                    <span>Kiểm tra chủ đề này</span>
+                    <span>
+                      {selectedTopic !== 'ALL'
+                        ? 'Kiểm tra chủ đề này'
+                        : `Kiểm tra mục ${selectedCategory}`}
+                    </span>
                   </button>
                 </div>
-              )}
-            </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
               {filteredTopicGroups.map((group) => {
                 const isSelected = selectedTopic === group.topic;
+                const isEmpower = group.category === CATEGORY_EMPOWER_A2;
                 return (
                   <div
                     key={group.topic}
                     onClick={() => setSelectedTopic(group.topic)}
                     className={`p-3 rounded-2xl border text-left cursor-pointer transition-all flex items-center justify-between gap-2 group ${
                       isSelected
-                        ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-100 shadow-xs'
-                        : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/80'
+                        ? isEmpower
+                          ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-100 shadow-xs'
+                          : 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-100 shadow-xs'
+                        : isEmpower
+                          ? 'border-emerald-200/80 bg-emerald-50/20 hover:border-emerald-400 hover:bg-emerald-50/50'
+                          : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/80'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className={`font-bold text-xs truncate ${isSelected ? 'text-indigo-950' : 'text-slate-800 group-hover:text-indigo-600'}`}>
-                        {group.topic}
+                      <div className="flex items-center gap-1.5">
+                        {isEmpower && (
+                          <span className="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 shrink-0">
+                            Empower A2
+                          </span>
+                        )}
+                        <div className={`font-bold text-xs truncate ${isSelected ? (isEmpower ? 'text-emerald-950' : 'text-indigo-950') : 'text-slate-800 group-hover:text-indigo-600'}`}>
+                          {group.topic}
+                        </div>
                       </div>
                       <div className="text-[11px] text-slate-500 font-medium mt-0.5">
                         {group.count} từ vựng
@@ -742,7 +869,11 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
                           onStartPractice(group.topic);
                         }}
                         title={`Làm bài tập ${group.topic}`}
-                        className="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs transition-colors"
+                        className={`px-2.5 py-1.5 rounded-lg text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs transition-colors ${
+                          isEmpower
+                            ? 'bg-emerald-600 hover:bg-emerald-700'
+                            : 'bg-indigo-600 hover:bg-indigo-700'
+                        }`}
                       >
                         <Play className="w-3 h-3 fill-white" />
                         <span>Học</span>
@@ -778,7 +909,11 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-extrabold text-slate-900 text-base sm:text-lg">
-                  {selectedTopic === 'ALL' ? 'Tất cả từ vựng' : selectedTopic}
+                  {selectedTopic !== 'ALL'
+                    ? selectedTopic
+                    : selectedCategory === 'ALL'
+                      ? 'Tất cả từ vựng'
+                      : `Mục ${selectedCategory}`}
                 </h2>
                 <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
                   {filteredList.length} từ
@@ -838,11 +973,11 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
             <button
               type="button"
               onClick={handleResetStarter}
-              title="Khôi phục đầy đủ 42 chủ đề gốc"
+              title={`Khôi phục đầy đủ ${CURRICULUM_UNITS.length} chủ đề gốc`}
               className="px-3 py-1.5 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1.5 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Nạp lại 42 Unit</span>
+              <span className="hidden sm:inline">Nạp lại {CURRICULUM_UNITS.length} Unit</span>
             </button>
 
             <button
@@ -869,10 +1004,13 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
               {vocabList.length === 0 ? 'Chưa có từ vựng nào trong danh sách' : 'Không tìm thấy từ nào khớp với bộ lọc hiện tại'}
             </p>
             <div className="mt-4 flex items-center justify-center gap-3">
-              {selectedTopic !== 'ALL' && (
+              {(selectedTopic !== 'ALL' || selectedCategory !== 'ALL') && (
                 <button
                   type="button"
-                  onClick={() => setSelectedTopic('ALL')}
+                  onClick={() => {
+                    setSelectedCategory('ALL');
+                    setSelectedTopic('ALL');
+                  }}
                   className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 font-semibold text-xs hover:bg-slate-200 transition-colors"
                 >
                   Xem tất cả chủ đề
@@ -885,7 +1023,7 @@ export const VocabInputSection: React.FC<VocabInputSectionProps> = ({
                   className="px-4 py-2 rounded-xl bg-indigo-600 text-white font-semibold text-xs hover:bg-indigo-700 transition-colors inline-flex items-center gap-2"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  <span>Nạp bộ từ vựng 42 Chủ đề (Units 3 - 59)</span>
+                  <span>Nạp bộ từ vựng {CURRICULUM_UNITS.length} Chủ đề (gồm Empower A2)</span>
                 </button>
               )}
             </div>

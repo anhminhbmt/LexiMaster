@@ -9,7 +9,7 @@ import { VocabInputSection } from './components/VocabInputSection.tsx';
 import { PracticeSection } from './components/PracticeSection.tsx';
 import { QuizSummary } from './components/QuizSummary.tsx';
 import { VocabItem, QuizMode, QuizSessionStats } from './types.ts';
-import { createInitialVocabList, syncWithCurriculumVocab } from './data/starterVocab.ts';
+import { createInitialVocabList, syncWithCurriculumVocab, CURRICULUM_UNITS } from './data/starterVocab.ts';
 import { Rocket, FileCode, Archive, FileText, CheckCircle2 } from 'lucide-react';
 
 const STORAGE_KEY_VOCAB = 'leximaster_vocab_items_v3';
@@ -50,6 +50,7 @@ export default function App() {
   const [lastMode, setLastMode] = useState<QuizMode>('mixed');
   const [missedFilter, setMissedFilter] = useState<VocabItem[] | undefined>(undefined);
   const [selectedTopicForPractice, setSelectedTopicForPractice] = useState<string | undefined>(undefined);
+  const [selectedCategoryForPractice, setSelectedCategoryForPractice] = useState<string | undefined>(undefined);
 
   // Sync vocab to LocalStorage
   useEffect(() => {
@@ -180,7 +181,7 @@ export default function App() {
                     Triển Khai Lên Web GitHub (GitHub Pages)
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Đầy đủ {vocabList.length} từ vựng (42 Chủ đề), âm thanh đọc & bài kiểm tra 4 dạng câu hỏi
+                    Đầy đủ {vocabList.length} từ vựng ({CURRICULUM_UNITS.length} Chủ đề gồm cả Empower A2), âm thanh đọc & bài kiểm tra 4 dạng câu hỏi
                   </p>
                 </div>
               </div>
@@ -211,7 +212,7 @@ export default function App() {
                       Tải file chuẩn <code className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800">index.html</code> (Khuyên dùng)
                     </div>
                     <div className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
-                      1 file duy nhất chứa toàn bộ ứng dụng & 42 chủ đề từ vựng. Chỉ cần tải lên Repository GitHub và bật GitHub Pages là chạy ngay!
+                      1 file duy nhất chứa toàn bộ ứng dụng & {CURRICULUM_UNITS.length} chủ đề từ vựng (bao gồm mục Empower A2). Chỉ cần tải lên Repository GitHub và bật GitHub Pages là chạy ngay!
                     </div>
                   </div>
                 </div>
@@ -290,9 +291,10 @@ export default function App() {
           <VocabInputSection
             vocabList={vocabList}
             setVocabList={setVocabList}
-            onStartPractice={(topic) => {
+            onStartPractice={(topic, category) => {
               setMissedFilter(undefined);
               setSelectedTopicForPractice(topic);
+              setSelectedCategoryForPractice(category);
               setCurrentTab('practice');
             }}
           />
@@ -307,6 +309,7 @@ export default function App() {
             preselectedMode={lastMode}
             initialFilterItems={missedFilter}
             initialSelectedTopic={selectedTopicForPractice}
+            initialSelectedCategory={selectedCategoryForPractice}
           />
         )}
 

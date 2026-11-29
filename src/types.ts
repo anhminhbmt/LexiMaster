@@ -3,6 +3,7 @@ export interface VocabItem {
   word: string;
   meaning: string;
   topic?: string;
+  category?: string;
   phonetic?: string;
   example?: string;
   notes?: string;

@@ -1,12 +1,16 @@
 import type { VocabItem } from '../types.ts';
 import { getPhonetic } from '../utils/phonetics.ts';
 
+export const CATEGORY_GENERAL = 'Bộ từ vựng cơ bản';
+export const CATEGORY_EMPOWER_A2 = 'Empower A2';
+
 export interface TopicUnitData {
   topic: string;
+  category?: string;
   items: Array<{ word: string; meaning: string; phonetic?: string }>;
 }
 
-export const CURRICULUM_UNITS: TopicUnitData[] = [
+export const GENERAL_CURRICULUM_UNITS: TopicUnitData[] = [
   {
     topic: 'UNIT 3: DAYS, DATES & SEASONS (Ngày, Tháng & Mùa)',
     items: [
@@ -444,7 +448,7 @@ export const CURRICULUM_UNITS: TopicUnitData[] = [
       { word: 'Espresso', meaning: 'Cà phê đen đậm đặc' },
       { word: 'Hot chocolate', meaning: 'Socola nóng' },
       { word: 'Baguette', meaning: 'Bánh mì dài' },
-      { word: 'Sandwich', meaning: 'Bánh mì kẹp' },
+      { word: 'Sandwitch', meaning: 'Bánh mì kẹp' },
       { word: 'Salt', meaning: 'Muối' },
       { word: 'Pepper', meaning: 'Hạt tiêu' },
       { word: 'Spoon', meaning: 'Muỗng, thìa' },
@@ -803,7 +807,116 @@ export const CURRICULUM_UNITS: TopicUnitData[] = [
   },
 ];
 
+export const EMPOWER_A2_UNITS: TopicUnitData[] = [
+  {
+    topic: 'Unit 7: Travel and Transport (Du lịch và Giao thông)',
+    category: CATEGORY_EMPOWER_A2,
+    items: [
+      { word: 'aeroplane', phonetic: '/ˈeə.rə.pleɪn/', meaning: 'máy bay' },
+      { word: 'coach', phonetic: '/kəʊtʃ/', meaning: 'xe khách (đường dài)' },
+      { word: 'ferry', phonetic: '/ˈfer.i/', meaning: 'phà' },
+      { word: 'helicopter', phonetic: '/ˈhel.ɪ.kɒp.tə(r)/', meaning: 'trực thăng' },
+      { word: 'motorbike', phonetic: '/ˈməʊ.tə.baɪk/', meaning: 'xe mô tô, xe máy' },
+      { word: 'scooter', phonetic: '/ˈskuː.tə(r)/', meaning: 'xe tay ga' },
+      { word: 'dangerous', phonetic: '/ˈdeɪn.dʒər.əs/', meaning: 'nguy hiểm' },
+      { word: 'uncomfortable', phonetic: '/ʌnˈkʌm.fə.tə.bəl/', meaning: 'không thoải mái' },
+      { word: 'crowded', phonetic: '/ˈkraʊ.dɪd/', meaning: 'đông đúc' },
+      { word: 'miss', phonetic: '/mɪs/', meaning: 'lỡ, nhỡ (máy bay,...)' },
+      { word: 'change trains', phonetic: '/tʃeɪndʒ ˈtreɪnz/', meaning: 'đổi tàu, xe' },
+    ],
+  },
+  {
+    topic: 'Unit 8: Clothes and Shopping (Quần áo và Mua sắm)',
+    category: CATEGORY_EMPOWER_A2,
+    items: [
+      { word: 'T-shirt', phonetic: '/ˈtiː.ʃɜːt/', meaning: 'áo phông' },
+      { word: 'jacket', phonetic: '/ˈdʒæk.ɪt/', meaning: 'áo khoác' },
+      { word: 'scarf', phonetic: '/skɑːf/', meaning: 'khăn quàng cổ' },
+      { word: 'wallet', phonetic: '/ˈwɒl.ɪt/', meaning: 'ví (nam)' },
+      { word: 'purse', phonetic: '/pɜːs/', meaning: 'ví/túi xách nhỏ (nữ)' },
+      { word: 'jewellery', phonetic: '/ˈdʒuː.əl.ri/', meaning: 'đồ trang sức' },
+      { word: 'try on', phonetic: '/traɪ ˈɒn/', meaning: 'mặc thử, đeo thử' },
+      { word: 'sale', phonetic: '/seɪl/', meaning: 'đợt giảm giá' },
+      { word: 'cash', phonetic: '/kæʃ/', meaning: 'tiền mặt' },
+      { word: 'credit card', phonetic: '/ˈkred.ɪt kɑːd/', meaning: 'thẻ tín dụng' },
+      { word: 'assistant', phonetic: '/əˈsɪs.tənt/', meaning: 'nhân viên (bán hàng)' },
+    ],
+  },
+  {
+    topic: 'Unit 9: Art and Culture (Nghệ thuật và Văn hóa)',
+    category: CATEGORY_EMPOWER_A2,
+    items: [
+      { word: 'painting', phonetic: '/ˈpeɪn.tɪŋ/', meaning: 'bức tranh, hội họa' },
+      { word: 'sculpture', phonetic: '/ˈskʌlp.tʃə(r)/', meaning: 'điêu khắc' },
+      { word: 'photographer', phonetic: '/fəˈtɒɡ.rə.fə(r)/', meaning: 'nhiếp ảnh gia' },
+      { word: 'artist', phonetic: '/ˈɑː.tɪst/', meaning: 'nghệ sĩ' },
+      { word: 'museum', phonetic: '/mjuˈziː.əm/', meaning: 'bảo tàng' },
+      { word: 'gallery', phonetic: '/ˈɡæl.ər.i/', meaning: 'phòng trưng bày' },
+      { word: 'exhibition', phonetic: '/ˌek.sɪˈbɪʃ.ən/', meaning: 'triển lãm' },
+      { word: 'concert', phonetic: '/ˈkɒn.sət/', meaning: 'buổi hòa nhạc' },
+      { word: 'opera', phonetic: '/ˈɒp.ər.ə/', meaning: 'nhạc kịch, opera' },
+      { word: 'surprised', phonetic: '/səˈpraɪzd/', meaning: 'ngạc nhiên' },
+      { word: 'famous', phonetic: '/ˈfeɪ.məs/', meaning: 'nổi tiếng' },
+    ],
+  },
+  {
+    topic: 'Unit 10: Home and Housework (Nhà cửa và Việc nhà)',
+    category: CATEGORY_EMPOWER_A2,
+    items: [
+      { word: 'apartment', phonetic: '/əˈpɑːt.mənt/', meaning: 'căn hộ' },
+      { word: 'kitchen', phonetic: '/ˈkɪtʃ.ɪn/', meaning: 'nhà bếp' },
+      { word: 'living room', phonetic: '/ˈlɪv.ɪŋ ruːm/', meaning: 'phòng khách' },
+      { word: 'bedroom', phonetic: '/ˈbed.ruːm/', meaning: 'phòng ngủ' },
+      { word: 'bathroom', phonetic: '/ˈbɑːθ.ruːm/', meaning: 'phòng tắm' },
+      { word: 'do the ironing', phonetic: '/duː ði ˈaɪ.ə.nɪŋ/', meaning: 'là/ủi quần áo' },
+      { word: 'washing-up', phonetic: '/ˌwɒʃ.ɪŋ ˈʌp/', meaning: 'rửa bát đĩa' },
+      { word: 'vacuum', phonetic: '/ˈvæk.juːm/', meaning: 'hút bụi (động từ)' },
+      { word: 'tidy (up)', phonetic: '/ˈtaɪ.di (ʌp)/', meaning: 'dọn dẹp gọn gàng' },
+      { word: 'dust', phonetic: '/dʌst/', meaning: 'lau bụi (động từ)' },
+      { word: 'rent', phonetic: '/rent/', meaning: 'thuê nhà/tiền thuê nhà' },
+    ],
+  },
+  {
+    topic: 'Unit 11: Free time and Entertainment (Thời gian rảnh và Giải trí)',
+    category: CATEGORY_EMPOWER_A2,
+    items: [
+      { word: 'entertainment', phonetic: '/ˌen.təˈteɪn.mənt/', meaning: 'sự giải trí' },
+      { word: 'hobby', phonetic: '/ˈhɒb.i/', meaning: 'sở thích' },
+      { word: 'cinema', phonetic: '/ˈsɪn.ə.mə/', meaning: 'rạp chiếu phim' },
+      { word: 'go out', phonetic: '/ɡəʊ ˈaʊt/', meaning: 'đi chơi' },
+      { word: 'stay in', phonetic: '/steɪ ˈɪn/', meaning: 'ở nhà' },
+      { word: 'social media', phonetic: '/ˌsəʊ.ʃəl ˈmiː.di.ə/', meaning: 'mạng xã hội' },
+      { word: 'online', phonetic: '/ˌɒnˈlaɪn/', meaning: 'trực tuyến' },
+      { word: 'event', phonetic: '/ɪˈvent/', meaning: 'sự kiện' },
+      { word: 'exciting', phonetic: '/ɪkˈsaɪ.tɪŋ/', meaning: 'hào hứng, thú vị' },
+      { word: 'relaxing', phonetic: '/rɪˈlæks.ɪŋ/', meaning: 'thư giãn' },
+    ],
+  },
+  {
+    topic: 'Unit 12: Places and Descriptions (Địa điểm và Mô tả)',
+    category: CATEGORY_EMPOWER_A2,
+    items: [
+      { word: 'sightseeing', phonetic: '/ˈsaɪt.siː.ɪŋ/', meaning: 'sự tham quan' },
+      { word: 'currency', phonetic: '/ˈkʌr.ən.si/', meaning: 'tiền tệ' },
+      { word: 'castle', phonetic: '/ˈkɑː.səl/', meaning: 'lâu đài' },
+      { word: 'coastline', phonetic: '/ˈkəʊst.laɪn/', meaning: 'đường bờ biển' },
+      { word: 'population', phonetic: '/ˌpɒp.jəˈleɪ.ʃən/', meaning: 'dân số' },
+      { word: 'amazing', phonetic: '/əˈmeɪ.zɪŋ/', meaning: 'kinh ngạc, tuyệt vời' },
+      { word: 'beautiful', phonetic: '/ˈbjuː.tɪ.fəl/', meaning: 'đẹp' },
+      { word: 'narrow', phonetic: '/ˈnær.əʊ/', meaning: 'hẹp, chật' },
+      { word: 'tourist', phonetic: '/ˈtʊə.rɪst/', meaning: 'khách du lịch' },
+      { word: 'souvenir', phonetic: '/ˌsuː.vəˈnɪə(r)/', meaning: 'quà lưu niệm' },
+    ],
+  },
+];
+
+export const CURRICULUM_UNITS: TopicUnitData[] = [
+  ...GENERAL_CURRICULUM_UNITS.map(u => ({ ...u, category: CATEGORY_GENERAL })),
+  ...EMPOWER_A2_UNITS,
+];
+
 export const ALL_TOPIC_NAMES: string[] = CURRICULUM_UNITS.map(u => u.topic);
+export const EMPOWER_A2_TOPIC_NAMES: string[] = EMPOWER_A2_UNITS.map(u => u.topic);
 
 export function createInitialVocabList(): VocabItem[] {
   const now = Date.now();
@@ -811,6 +924,7 @@ export function createInitialVocabList(): VocabItem[] {
   let counter = 0;
 
   for (const unit of CURRICULUM_UNITS) {
+    const unitCategory = unit.category || CATEGORY_GENERAL;
     for (const item of unit.items) {
       counter++;
       list.push({
@@ -819,6 +933,7 @@ export function createInitialVocabList(): VocabItem[] {
         meaning: item.meaning,
         phonetic: getPhonetic(item.word, item.phonetic),
         topic: unit.topic,
+        category: unitCategory,
         createdAt: now - counter * 1000,
         stats: {
           correctCount: 0,
@@ -840,32 +955,66 @@ export function syncWithCurriculumVocab(savedList: VocabItem[]): VocabItem[] {
   const curriculumList = createInitialVocabList();
   const savedByKey = new Map<string, VocabItem>();
   const curriculumKeys = new Set<string>();
+  const usedIds = new Set<string>();
+  let uniqueSeq = 1;
+
+  const reserveUniqueId = (preferredId: string | undefined, fallbackPrefix: string): string => {
+    const candidate = typeof preferredId === 'string' ? preferredId.trim() : '';
+    if (candidate && !usedIds.has(candidate)) {
+      usedIds.add(candidate);
+      return candidate;
+    }
+    let nextId = `${fallbackPrefix}-${uniqueSeq++}`;
+    while (usedIds.has(nextId)) {
+      nextId = `${fallbackPrefix}-${uniqueSeq++}`;
+    }
+    usedIds.add(nextId);
+    return nextId;
+  };
 
   for (const item of savedList) {
+    if (!item || typeof item.word !== 'string') continue;
     const key = `${(item.topic || '').trim().toLowerCase()}:::${item.word.trim().toLowerCase()}`;
-    savedByKey.set(key, item);
+    if (!savedByKey.has(key)) {
+      savedByKey.set(key, item);
+    }
   }
 
   const mergedCurriculum = curriculumList.map(cItem => {
     const key = `${(cItem.topic || '').trim().toLowerCase()}:::${cItem.word.trim().toLowerCase()}`;
     curriculumKeys.add(key);
     const existing = savedByKey.get(key);
+    const id = reserveUniqueId(cItem.id, 'vocab-u');
     if (existing) {
       return {
         ...cItem,
-        id: existing.id || cItem.id,
+        id,
         stats: existing.stats || cItem.stats,
       };
     }
-    return cItem;
+    return {
+      ...cItem,
+      id,
+    };
   });
 
-  const customItems = savedList.filter(item => {
+  const seenCustomKeys = new Set<string>();
+  const customItems: VocabItem[] = [];
+
+  for (const item of savedList) {
+    if (!item || typeof item.word !== 'string') continue;
     const topicNorm = (item.topic || '').trim();
-    if (/^UNIT\s+[12]\b/i.test(topicNorm)) return false;
+    if (/^UNIT\s+[12]\b/i.test(topicNorm)) continue;
     const key = `${topicNorm.toLowerCase()}:::${item.word.trim().toLowerCase()}`;
-    return !curriculumKeys.has(key);
-  });
+    if (curriculumKeys.has(key) || seenCustomKeys.has(key)) continue;
+    seenCustomKeys.add(key);
+
+    const uniqueId = reserveUniqueId(item.id, 'vocab-custom');
+    customItems.push({
+      ...item,
+      id: uniqueId,
+    });
+  }
 
   return [...customItems, ...mergedCurriculum];
 }

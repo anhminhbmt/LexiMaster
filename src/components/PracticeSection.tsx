@@ -17,11 +17,16 @@ import {
   Volume2,
   Search,
   Eye,
-  EyeOff
+  EyeOff,
+  GraduationCap
 } from 'lucide-react';
 import { VocabItem, QuizMode, QuizQuestionType, QuizSessionStats, UnifiedQuizQuestion } from '../types.ts';
 import { QuizPlayer } from './QuizPlayer.tsx';
-import { ALL_TOPIC_NAMES } from '../data/starterVocab.ts';
+import {
+  ALL_TOPIC_NAMES,
+  CATEGORY_GENERAL,
+  CATEGORY_EMPOWER_A2,
+} from '../data/starterVocab.ts';
 import { generateUnifiedQuizQueue } from '../utils/parser.ts';
 import { speakWord, unlockMobileAudio } from '../utils/sound.ts';
 import { getPhonetic } from '../utils/phonetics.ts';
@@ -34,6 +39,7 @@ interface PracticeSectionProps {
   preselectedMode?: QuizMode;
   initialFilterItems?: VocabItem[];
   initialSelectedTopic?: string;
+  initialSelectedCategory?: string;
 }
 
 export const PracticeSection: React.FC<PracticeSectionProps> = ({
@@ -44,48 +50,88 @@ export const PracticeSection: React.FC<PracticeSectionProps> = ({
   preselectedMode = 'mixed',
   initialFilterItems,
   initialSelectedTopic,
+  initialSelectedCategory,
 }) => {
   const [selectedMode, setSelectedMode] = useState<QuizMode>(preselectedMode);
 
-  // Compute available topics in vocabList
+  // Compute available topics + categories in vocabList
   const availableTopics = useMemo(() => {
     const counts = new Map<string, number>();
+    const topicCategories = new Map<string, string>();
     for (const item of vocabList) {
       const t = item.topic || 'Chưa phân loại';
       counts.set(t, (counts.get(t) || 0) + 1);
+      if (!topicCategories.has(t)) {
+        topicCategories.set(t, item.category || CATEGORY_GENERAL);
+      }
     }
 
-    const list: Array<{ topic: string; count: number }> = [];
+    const list: Array<{ topic: string; count: number; category: string }> = [];
     const seen = new Set<string>();
 
     for (const u of ALL_TOPIC_NAMES) {
       if (counts.has(u)) {
-        list.push({ topic: u, count: counts.get(u)! });
+        list.push({
+          topic: u,
+          count: counts.get(u)!,
+          category: topicCategories.get(u) || CATEGORY_GENERAL,
+        });
         seen.add(u);
       }
     }
     for (const [t, c] of counts.entries()) {
       if (!seen.has(t)) {
-        list.push({ topic: t, count: c });
+        list.push({
+          topic: t,
+          count: c,
+          category: topicCategories.get(t) || CATEGORY_GENERAL,
+        });
       }
     }
     return list;
   }, [vocabList]);
 
+  const [activeCategoryFilter, setActiveCategoryFilter] = useState<string>(() => {
+    if (initialSelectedCategory) return initialSelectedCategory;
+    if (initialSelectedTopic) {
+      const match = availableTopics.find(t => t.topic === initialSelectedTopic);
+      if (match?.category === CATEGORY_EMPOWER_A2) return CATEGORY_EMPOWER_A2;
+    }
+    return 'ALL';
+  });
+
   // Selected topics state: empty array = "ALL TOPICS", otherwise array of selected topic names
   const [selectedTopics, setSelectedTopics] = useState<string[]>(() => {
     if (initialSelectedTopic) return [initialSelectedTopic];
+    if (initialSelectedCategory) {
+      return availableTopics
+        .filter(t => t.category === initialSelectedCategory)
+        .map(t => t.topic);
+    }
     return [];
   });
 
   useEffect(() => {
     if (initialSelectedTopic) {
       setSelectedTopics([initialSelectedTopic]);
+      const match = availableTopics.find(t => t.topic === initialSelectedTopic);
+      if (match?.category === CATEGORY_EMPOWER_A2) {
+        setActiveCategoryFilter(CATEGORY_EMPOWER_A2);
+      }
+    } else if (initialSelectedCategory) {
+      setActiveCategoryFilter(initialSelectedCategory);
+      setSelectedTopics(
+        availableTopics
+          .filter(t => t.category === initialSelectedCategory)
+          .map(t => t.topic)
+      );
     }
-  }, [initialSelectedTopic]);
+  }, [initialSelectedTopic, initialSelectedCategory, availableTopics]);
 
   const [topicFilterQuery, setTopicFilterQuery] = useState('');
-  const [showQuickPreviewWords, setShowQuickPreviewWords] = useState<boolean>(Boolean(initialSelectedTopic));
+  const [showQuickPreviewWords, setShowQuickPreviewWords] = useState<boolean>(
+    Boolean(initialSelectedTopic || initialSelectedCategory)
+  );
 
   // For mixed mode: which types are included
   const [selectedTypes, setSelectedTypes] = useState<QuizQuestionType[]>([
@@ -217,9 +263,27 @@ export const PracticeSection: React.FC<PracticeSectionProps> = ({
     );
   }
 
-  const filteredTopicsForPicker = availableTopics.filter(t =>
-    t.topic.toLowerCase().includes(topicFilterQuery.toLowerCase().trim())
-  );
+  const empowerTopics = availableTopics.filter(t => t.category === CATEGORY_EMPOWER_A2);
+  const generalTopics = availableTopics.filter(t => t.category !== CATEGORY_EMPOWER_A2);
+  const empowerWordCount = empowerTopics.reduce((sum, t) => sum + t.count, 0);
+
+  const filteredTopicsForPicker = availableTopics.filter(t => {
+    if (activeCategoryFilter !== 'ALL' && t.category !== activeCategoryFilter) return false;
+    return t.topic.toLowerCase().includes(topicFilterQuery.toLowerCase().trim());
+  });
+
+  const handleSelectCategoryTab = (cat: string) => {
+    setUseMissedOnly(false);
+    setActiveCategoryFilter(cat);
+    if (cat === 'ALL') {
+      setSelectedTopics([]);
+      setIsAllSelected(false);
+    } else {
+      const catTopics = availableTopics.filter(t => t.category === cat).map(t => t.topic);
+      setSelectedTopics(catTopics);
+      setIsAllSelected(false);
+    }
+  };
 
   const individualModes = [
     {
@@ -348,22 +412,74 @@ export const PracticeSection: React.FC<PracticeSectionProps> = ({
               </div>
             </div>
 
+            {/* Dedicated Category Tabs (All / Empower A2 / General) */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleSelectCategoryTab('ALL')}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                  activeCategoryFilter === 'ALL' && selectedTopics.length === 0
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                Tất cả ({availableTopics.length} chủ đề)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectCategoryTab(CATEGORY_EMPOWER_A2)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all inline-flex items-center gap-1.5 ${
+                  activeCategoryFilter === CATEGORY_EMPOWER_A2
+                    ? 'bg-emerald-600 text-white shadow-xs ring-2 ring-emerald-200'
+                    : 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100'
+                }`}
+              >
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>Empower A2 ({empowerTopics.length} Unit • {empowerWordCount} từ)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectCategoryTab(CATEGORY_GENERAL)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                  activeCategoryFilter === CATEGORY_GENERAL
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                Bộ từ vựng cơ bản ({generalTopics.length} Unit)
+              </button>
+            </div>
+
             {/* Topic Selector Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
               {filteredTopicsForPicker.map(group => {
                 const isSelected = selectedTopics.includes(group.topic);
+                const isEmpower = group.category === CATEGORY_EMPOWER_A2;
                 return (
                   <div
                     key={group.topic}
                     onClick={() => selectSingleTopicOnly(group.topic)}
                     className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center justify-between gap-2 ${
                       isSelected
-                        ? 'border-indigo-600 bg-indigo-50/90 text-indigo-950 font-bold ring-2 ring-indigo-100'
-                        : 'border-slate-200 bg-slate-50/50 hover:bg-white hover:border-indigo-300 text-slate-700'
+                        ? isEmpower
+                          ? 'border-emerald-600 bg-emerald-50/90 text-emerald-950 font-bold ring-2 ring-emerald-100'
+                          : 'border-indigo-600 bg-indigo-50/90 text-indigo-950 font-bold ring-2 ring-indigo-100'
+                        : isEmpower
+                          ? 'border-emerald-200/80 bg-emerald-50/20 hover:bg-emerald-50/60 hover:border-emerald-400 text-slate-700'
+                          : 'border-slate-200 bg-slate-50/50 hover:bg-white hover:border-indigo-300 text-slate-700'
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="text-xs truncate font-bold">{group.topic}</div>
+                      <div className="flex items-center gap-1">
+                        {isEmpower && (
+                          <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700 shrink-0">
+                            A2
+                          </span>
+                        )}
+                        <div className="text-xs truncate font-bold">{group.topic}</div>
+                      </div>
                       <div className="text-[11px] text-slate-500">{group.count} từ</div>
                     </div>
 
